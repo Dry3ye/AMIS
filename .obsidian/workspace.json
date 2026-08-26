@@ -1,0 +1,234 @@
+{
+  "main": {
+    "id": "9efd55ccd0563675",
+    "type": "split",
+    "children": [
+      {
+        "id": "a4b05c7a4c2c8803",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "ca36dc7d4533db27",
+            "type": "leaf",
+            "state": {
+              "type": "graph",
+              "state": {},
+              "icon": "lucide-git-fork",
+              "title": "Graph view"
+            }
+          },
+          {
+            "id": "2720feb3ec0fb1d0",
+            "type": "leaf",
+            "state": {
+              "type": "empty",
+              "state": {},
+              "icon": "lucide-file",
+              "title": "New tab"
+            }
+          }
+        ],
+        "currentTab": 1
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "c21b8d2a88e28b0e",
+    "type": "split",
+    "children": [
+      {
+        "id": "9e3d1e7464ee0972",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "e184fa36ee47865b",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Files"
+            }
+          },
+          {
+            "id": "d3854a3bdd024146",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "Search"
+            }
+          },
+          {
+            "id": "c9e18de31a5a3bb1",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-bookmark",
+              "title": "Bookmarks"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 200
+  },
+  "right": {
+    "id": "8a2ec7f57acecaee",
+    "type": "split",
+    "children": [
+      {
+        "id": "d21f4921167d49ef",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "471fc0c6f32d7d95",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "Backlinks"
+            }
+          },
+          {
+            "id": "9019daed8d957ae5",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Outgoing links"
+            }
+          },
+          {
+            "id": "d2598c284b63813d",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Tags"
+            }
+          },
+          {
+            "id": "a8ac73f05f6ba603",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "All properties"
+            }
+          },
+          {
+            "id": "05d046547fe02ead",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Outline"
+            }
+          }
+        ],
+        "currentTab": 1
+      }
+    ],
+    "direction": "horizontal",
+    "width": 200
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Open quick switcher": false,
+      "graph:Open graph view": false,
+      "canvas:Create new canvas": false,
+      "daily-notes:Open today's daily note": false,
+      "templates:Insert template": false,
+      "command-palette:Open command palette": false,
+      "bases:Create new base": false
+    }
+  },
+  "active": "2720feb3ec0fb1d0",
+  "lastOpenFiles": [
+    "backend/atos/api/__init__.py",
+    "backend/atos/api",
+    "backend/atos/research/__pycache__/__init__.cpython-314.pyc",
+    "backend/atos/research/__pycache__/synthetic.cpython-314.pyc",
+    "backend/atos/research/__pycache__/metrics.cpython-314.pyc",
+    "backend/atos/research/__pycache__",
+    "backend/tests/__pycache__/test_research.cpython-314-pytest-9.1.1.pyc",
+    "backend/tests/test_research.py",
+    "backend/atos/research/synthetic.py",
+    "backend/atos/research/metrics.py",
+    "backend/atos/research/__init__.py",
+    "backend/atos/strat/statarb/pairs/docs/module.md",
+    "frontend/node_modules/vite/LICENSE.md",
+    "frontend/node_modules/source-map-js/README.md",
+    "Decision Records/ADR-007-SQLite-Persistence.md",
+    "Decision Records/ADR-006-Canonical-Event-Schema.md",
+    "frontend/node_modules/typescript/README.md",
+    "frontend/node_modules/@jridgewell/remapping/README.md",
+    "frontend/node_modules/@jridgewell/gen-mapping/README.md",
+    "frontend/node_modules/json5/README.md",
+    "frontend/node_modules/browserslist/README.md",
+    "frontend/node_modules/@rollup/rollup-win32-x64-msvc/README.md",
+    "frontend/node_modules/esbuild/README.md",
+    "frontend/node_modules/@types/babel__core/README.md",
+    "frontend/node_modules/baseline-browser-mapping/README.md",
+    "frontend/node_modules/jsesc/README.md",
+    "frontend/node_modules/yallist/README.md",
+    "frontend/node_modules/picocolors/README.md",
+    "frontend/node_modules/js-tokens/README.md",
+    "frontend/node_modules/@babel/parser/README.md",
+    "frontend/node_modules/@babel/parser/CHANGELOG.md",
+    "Decision Records/ADR-005-Hypothesis-First-Research-Protocol.md",
+    "Trading/Strategies/Trading-Index-Strategies.md",
+    "Trading/Risk-Quant/Trading-Index-Risk-Quant.md",
+    "Trading/Risk/Trading-Index-Risk.md",
+    "Trading/Quant-Thinking/Trading-Index-Quant-Thinking.md"
+  ]
+}
