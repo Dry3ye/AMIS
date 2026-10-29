@@ -4,40 +4,36 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import cast
 
-from atos.config import DEFAULT_SETTINGS
+from atos.config import current_settings
 from atos.db.migrate import migrate
 from atos.db.repository import DatasetRepository, RunRepository
-from atos.research.metrics import compute_metrics
-from atos.research.synthetic import synthetic_bars
-from atos.runtime.backtest import BacktestRuntime
-from atos.strat.statarb.pairs import PairsConfig, StatArbPairs
+from atos.services.backtest import BacktestService
 
 
 def _db_path(args: argparse.Namespace) -> Path:
-    return Path(args.db_path) if args.db_path else DEFAULT_SETTINGS.db_path
+    return Path(args.db_path) if args.db_path else current_settings().db_path
 
 
 def run_db_init(args: argparse.Namespace) -> int:
     """Run schema migrations against the local SQLite database."""
-    db_path = Path(args.db_path) if args.db_path else DEFAULT_SETTINGS.db_path
-    migrate(db_path)
-    print(f"Schema migrated -> {db_path}")
+    db_path = _db_path(args)
+    version = migrate(db_path)
+    print(f"Schema migrated -> {db_path} (version {version})")
     return 0
 
 
 def run_backtest(args: argparse.Namespace) -> int:
-    """Run a deterministic synthetic-pairs backtest and print the metric stack."""
-    bars = synthetic_bars(seed=args.seed, n_flat=args.n_flat)
-    rt = BacktestRuntime(
-        bars=bars,
-        strategy=StatArbPairs(PairsConfig()),
-        strategy_name="strat.statarb.pairs",
-    )
-    rt.run()
-    metrics = compute_metrics(rt.fills)
-    print(f"bars={len(bars)}  fills={len(rt.fills)}")
-    for key, value in metrics.as_dict().items():
+    """Run a deterministic synthetic-pairs backtest and print the metric stack.
+
+    The run is persisted and journalled exactly like an API-triggered backtest,
+    so `atos run list` shows it afterwards.
+    """
+    result = BacktestService(current_settings()).run(seed=args.seed, n_flat=args.n_flat)
+    print(f"run_id={result.run_id}")
+    print(f"bars={result.bars}  fills={result.fills}")
+    for key, value in result.metrics.items():
         print(f"{key}={value}")
     return 0
 
@@ -46,7 +42,8 @@ def run_dataset_register(args: argparse.Namespace) -> int:
     db_path = _db_path(args)
     migrate(db_path)
     row = DatasetRepository(db_path).register(
-        args.dataset_id, args.symbol, args.timeframe, args.source, rows=args.rows)
+        args.dataset_id, args.symbol, args.timeframe, args.source, rows=args.rows
+    )
     print(f"Registered dataset: {row}")
     return 0
 
@@ -79,7 +76,7 @@ def run_run_show(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="atos", description="ATOS trading platform CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -119,8 +116,12 @@ def main(argv: list[str] | None = None) -> int:
     bt.add_argument("--n-flat", type=int, default=180)
     bt.set_defaults(func=run_backtest)
 
-    args = parser.parse_args(argv)
-    return args.func(args)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return cast(int, args.func(args))
 
 
 if __name__ == "__main__":

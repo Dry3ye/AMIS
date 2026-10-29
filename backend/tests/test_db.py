@@ -5,7 +5,6 @@ from pathlib import Path
 
 from atos.db.event_store import EventStore
 from atos.db.migrate import migrate
-from atos.db.repository import DatasetRepository, RunRepository
 from atos.events.types import IntentCreatedEvent, MarketDataEvent
 
 
@@ -13,13 +12,17 @@ def test_migration_creates_event_log(tmp_path: Path) -> None:
     db = tmp_path / "test.db"
     migrate(db)
     with sqlite3.connect(db) as conn:
-        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tables = {
+            row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
         assert "event_log" in tables
         assert "schema_version" in tables
         assert "datasets" in tables
         assert "runs" in tables
         versions = {row[0] for row in conn.execute("SELECT version FROM schema_version")}
-        assert versions == {1, 2}
+        assert versions == {1, 2, 3}
+        assert "journal_entries" in tables
+        assert "documents" in tables
         cols = {row[1] for row in conn.execute("PRAGMA table_info(event_log)")}
         assert "run_id" in cols
 
@@ -30,7 +33,7 @@ def test_migration_is_idempotent(tmp_path: Path) -> None:
     migrate(db)
     with sqlite3.connect(db) as conn:
         rows = conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()
-        assert rows[0] == 2
+        assert rows[0] == 3
 
 
 def test_event_store_append_and_replay(tmp_path: Path) -> None:

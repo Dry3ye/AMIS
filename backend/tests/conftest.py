@@ -1,0 +1,41 @@
+"""Shared pytest fixtures.
+
+Tests must never touch the developer's real database or the source tree.
+Every fixture here points ATOS at ``tmp_path``.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from atos.api.deps import get_settings
+from atos.config import Settings
+from atos.db.migrate import migrate
+from atos.main import app
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def db_path(tmp_path: Path) -> Path:
+    """An isolated, migrated SQLite database."""
+    path = tmp_path / "atos.db"
+    migrate(path)
+    return path
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(data_dir=tmp_path, db_file=tmp_path / "atos.db")
+
+
+@pytest.fixture
+def client(settings: Settings, monkeypatch: pytest.MonkeyPatch):
+    """API client bound to an isolated database (no repo pollution)."""
+    monkeypatch.setenv("ATOS_DB_PATH", str(settings.db_path))
+    get_settings.cache_clear()
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        get_settings.cache_clear()

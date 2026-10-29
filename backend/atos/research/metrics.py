@@ -46,7 +46,7 @@ class Metrics:
     max_drawdown: float
     turnover: float
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, float | int]:
         return {
             "trade_count": self.trade_count,
             "total_pnl": round(self.total_pnl, 6),

@@ -6,16 +6,14 @@ import tempfile
 from pathlib import Path
 
 import pytest
-
 from atos.journal.store import (
     JournalStore,
-    TradeJournalEntry,
     RunJournalEntry,
-    build_trade_entries_from_fills,
+    TradeJournalEntry,
     build_run_entry_from_metrics,
+    build_trade_entries_from_fills,
 )
 from atos.research.metrics import Metrics
-
 
 # Shared temp directory for tests that need file persistence
 _test_tmp_dir: tempfile.TemporaryDirectory | None = None

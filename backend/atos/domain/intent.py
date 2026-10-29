@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
+from typing import Any
 from uuid import uuid4
 
 
@@ -32,9 +33,14 @@ class Intent:
     hypothesis_id: str
     strategy: str
     qty_rule: str = "risk_1pct"
+    notional_usd: float = 1.0
     stop: float | None = None
     target: float | None = None
     rationale: str = ""
     intent_id: str = field(default_factory=lambda: f"int.{uuid4().hex[:8]}")
     status: IntentStatus = IntentStatus.CREATED
-    metadata: dict = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def with_id(self, intent_id: str) -> Intent:
+        """Return a copy carrying a caller-assigned identity (run-scoped)."""
+        return replace(self, intent_id=intent_id)

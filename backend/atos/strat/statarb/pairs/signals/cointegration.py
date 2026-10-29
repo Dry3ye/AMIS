@@ -15,7 +15,7 @@ def estimate_beta(p1: list[float], p2: list[float], mode: str = "fixed") -> floa
         return 1.0
     mx = sum(p2) / len(p2)
     my = sum(p1) / len(p1)
-    num = sum((x - mx) * (y - my) for x, y in zip(p2, p1))
+    num = sum((x - mx) * (y - my) for x, y in zip(p2, p1, strict=True))
     den = sum((x - mx) ** 2 for x in p2)
     if den == 0.0:
         return 1.0

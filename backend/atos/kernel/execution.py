@@ -28,10 +28,12 @@ class ExecutionPlan:
     stop_price: float | None = None
     strategy: str = ""
     hypothesis_id: str | None = None
+    _notional_usd: float = 0.0
 
     @property
-    def requested_notional_usd(self) -> float:
-        return self.quantity
+    def notional_usd(self) -> float:
+        """Risk-facing notional carried over from the admitted Intent."""
+        return self._notional_usd
 
 
 class ExecutionPlanner:
@@ -63,6 +65,7 @@ class ExecutionPlanner:
             quantity=qty,
             strategy=intent.strategy,
             hypothesis_id=intent.hypothesis_id,
+            _notional_usd=intent.notional_usd,
             stop_price=intent.stop,
             limit_price=intent.target,
         )

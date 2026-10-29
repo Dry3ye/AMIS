@@ -9,7 +9,7 @@ a manual beta acceptance step (requires a running MT5 terminal + credentials).
 from __future__ import annotations
 
 import uuid
-from typing import Callable
+from collections.abc import Callable
 
 from atos.events.base import DomainEvent
 from atos.execution.adapter import ExecutionAdapter
@@ -17,11 +17,11 @@ from atos.execution.types import OrderStatus, SubmissionAck, VenueError
 from atos.kernel.execution import ExecutionPlan
 
 try:  # pragma: no cover - optional dependency
-    import MetaTrader5 as mt5  # type: ignore
+    import MetaTrader5 as mt5
 
     _MT5_AVAILABLE = True
 except ImportError:
-    mt5 = None  # type: ignore
+    mt5 = None
     _MT5_AVAILABLE = False
 
 

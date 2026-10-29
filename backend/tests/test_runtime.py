@@ -1,7 +1,6 @@
 """Phase 3: fills, E2E backtest, parity, adapter contract."""
 
 import pytest
-
 from atos.domain.intent import Intent, IntentSide
 from atos.events.types import MarketBarEvent
 from atos.execution.mt5 import Mt5Adapter
@@ -14,13 +13,16 @@ STRAT = "strat.statarb.pairs"
 
 
 def bar(symbol, close, high=None, low=None):
-    return MarketBarEvent(aggregate_id=symbol, payload={
-        "open": close,
-        "high": high if high is not None else close,
-        "low": low if low is not None else close,
-        "close": close,
-        "volume": 1000.0,
-    })
+    return MarketBarEvent(
+        aggregate_id=symbol,
+        payload={
+            "open": close,
+            "high": high if high is not None else close,
+            "low": low if low is not None else close,
+            "close": close,
+            "volume": 1000.0,
+        },
+    )
 
 
 def intent(side=IntentSide.BUY, stop=None, target=None, symbol="EURUSD"):

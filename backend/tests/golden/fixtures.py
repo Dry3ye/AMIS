@@ -7,7 +7,6 @@ from typing import Any
 
 import yaml
 
-
 FIXTURES_DIR = Path(__file__).parent / "golden"
 
 
@@ -58,18 +57,90 @@ GOLDEN_BACKTEST_RESULTS = {
         "turnover": 600.0,
     },
     "fill_sequence": [
-        {"plan_id": "plan.int.63e6a6ca.0", "symbol": "XAGUSD", "side": "buy", "price": 181.08145000000002, "qty": 100.0},
-        {"plan_id": "plan.int.a4db08b3.0", "symbol": "XAUUSD", "side": "sell", "price": 184.91675, "qty": 100.0},
-        {"plan_id": "plan.int.073b7c7b.0", "symbol": "XAUUSD", "side": "buy", "price": 185.08325, "qty": 100.0},
-        {"plan_id": "plan.int.4d974999.0", "symbol": "XAGUSD", "side": "sell", "price": 180.91854999999998, "qty": 100.0},
-        {"plan_id": "plan.int.23a5c75d.0", "symbol": "XAGUSD", "side": "buy", "price": 181.08145000000002, "qty": 100.0},
-        {"plan_id": "plan.int.1285e463.0", "symbol": "XAUUSD", "side": "sell", "price": 184.91675, "qty": 100.0},
-        {"plan_id": "plan.int.87af29c5.0", "symbol": "XAUUSD", "side": "buy", "price": 185.08325, "qty": 100.0},
-        {"plan_id": "plan.int.c172da08.0", "symbol": "XAGUSD", "side": "sell", "price": 180.91854999999998, "qty": 100.0},
-        {"plan_id": "plan.int.39dcaee6.0", "symbol": "XAGUSD", "side": "buy", "price": 181.08145000000002, "qty": 100.0},
-        {"plan_id": "plan.int.6bef3f89.0", "symbol": "XAUUSD", "side": "sell", "price": 182.91765, "qty": 100.0},
-        {"plan_id": "plan.int.6997c06e.0", "symbol": "XAGUSD", "side": "sell", "price": 180.91854999999998, "qty": 100.0},
-        {"plan_id": "plan.int.cf90929f.0", "symbol": "XAUUSD", "side": "buy", "price": 181.08145000000002, "qty": 100.0},
+        {
+            "plan_id": "plan.int.63e6a6ca.0",
+            "symbol": "XAGUSD",
+            "side": "buy",
+            "price": 181.08145000000002,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.a4db08b3.0",
+            "symbol": "XAUUSD",
+            "side": "sell",
+            "price": 184.91675,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.073b7c7b.0",
+            "symbol": "XAUUSD",
+            "side": "buy",
+            "price": 185.08325,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.4d974999.0",
+            "symbol": "XAGUSD",
+            "side": "sell",
+            "price": 180.91854999999998,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.23a5c75d.0",
+            "symbol": "XAGUSD",
+            "side": "buy",
+            "price": 181.08145000000002,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.1285e463.0",
+            "symbol": "XAUUSD",
+            "side": "sell",
+            "price": 184.91675,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.87af29c5.0",
+            "symbol": "XAUUSD",
+            "side": "buy",
+            "price": 185.08325,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.c172da08.0",
+            "symbol": "XAGUSD",
+            "side": "sell",
+            "price": 180.91854999999998,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.39dcaee6.0",
+            "symbol": "XAGUSD",
+            "side": "buy",
+            "price": 181.08145000000002,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.6bef3f89.0",
+            "symbol": "XAUUSD",
+            "side": "sell",
+            "price": 182.91765,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.6997c06e.0",
+            "symbol": "XAGUSD",
+            "side": "sell",
+            "price": 180.91854999999998,
+            "qty": 100.0,
+        },
+        {
+            "plan_id": "plan.int.cf90929f.0",
+            "symbol": "XAUUSD",
+            "side": "buy",
+            "price": 181.08145000000002,
+            "qty": 100.0,
+        },
     ],
 }
 

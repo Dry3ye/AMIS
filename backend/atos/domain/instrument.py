@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from enum import Enum
+from typing import Any
 from uuid import uuid4
 
 
@@ -29,13 +29,13 @@ class Instrument:
     status: InstrumentStatus = InstrumentStatus.ACTIVE
     version: int = 1
     instrument_id: str = field(default_factory=lambda: str(uuid4()))
-    metadata: dict = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.symbol or not self.venue:
             raise ValueError("symbol and venue are required")
 
-    def transition(self, status: InstrumentStatus) -> "Instrument":
+    def transition(self, status: InstrumentStatus) -> Instrument:
         """Produce a new version of the instrument with a new status."""
         return Instrument(
             symbol=self.symbol,

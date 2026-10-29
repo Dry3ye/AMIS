@@ -1,11 +1,7 @@
-from fastapi.testclient import TestClient
-
-from atos.main import app
-
-client = TestClient(app)
+"""Smoke test for the health endpoint."""
 
 
-def test_health() -> None:
-    r = client.get("/api/health")
+def test_health(client):
+    r = client.get("/api/v1/health")
     assert r.status_code == 200
     assert r.json()["status"] == "ok"

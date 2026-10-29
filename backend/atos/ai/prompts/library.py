@@ -53,7 +53,7 @@ class PromptLibrary:
         lines = content.split("\n")
         if not lines[0].startswith("---"):
             return
-        end = next((i for i, l in enumerate(lines[1:], 1) if l.startswith("---")), -1)
+        end = next((i for i, ln in enumerate(lines[1:], 1) if ln.startswith("---")), -1)
         if end == -1:
             return
         header = "\n".join(lines[1:end])
@@ -137,7 +137,15 @@ DEFAULT_PROMPTS = [
         version=1,
         description="Post-trade AI review for journal entry",
         tags=["journal", "review"],
-        parameters=["hypothesis_id", "strategy", "entry_price", "exit_price", "side", "pnl", "rationale"],
+        parameters=[
+            "hypothesis_id",
+            "strategy",
+            "entry_price",
+            "exit_price",
+            "side",
+            "pnl",
+            "rationale",
+        ],
         template="""You are an institutional trade reviewer. Analyze this closed trade:
 
 **Hypothesis:** {hypothesis_id}
@@ -161,7 +169,14 @@ Output as structured JSON with fields: adherence, risk_management, improvement, 
         version=1,
         description="Pre-deployment critique of a trading hypothesis",
         tags=["research", "hypothesis"],
-        parameters=["hypothesis_id", "thesis", "entry_logic", "exit_logic", "risk_params", "universe"],
+        parameters=[
+            "hypothesis_id",
+            "thesis",
+            "entry_logic",
+            "exit_logic",
+            "risk_params",
+            "universe",
+        ],
         template="""You are a quant research reviewer. Critique this hypothesis before deployment:
 
 **Hypothesis ID:** {hypothesis_id}
@@ -185,7 +200,12 @@ Output JSON: verdict (PASS/CONDITIONAL/FAIL), concerns[], suggestions[], confide
         version=1,
         description="Assess current market regime for strategy suitability",
         tags=["regime", "risk"],
-        parameters=["strategy", "current_metrics", "historical_metrics", "lookback_days"],
+        parameters=[
+            "strategy",
+            "current_metrics",
+            "historical_metrics",
+            "lookback_days",
+        ],
         template="""Assess whether {strategy} is suitable in the current regime.
 
 **Current Metrics (last {lookback_days} days):**
@@ -202,7 +222,7 @@ Output JSON: regime_type, suitability (HIGH/MEDIUM/LOW), key_factors[], recommen
         version=1,
         description="Analyze parameter sensitivity for a strategy",
         tags=["research", "optimization"],
-        parameters=["strategy", "param_name", "param_values", "metrics_per_value"],
+        parameters=["strategy", "param_name", "param_values", "metrics_per_value"],  # fmt: skip
         template="""Analyze sensitivity of {strategy} to parameter {param_name}.
 
 **Values tested:** {param_values}
@@ -217,6 +237,7 @@ Identify:
 Output JSON: stable_range, optimal, cliff_edges[], overfitting_risk (LOW/MEDIUM/HIGH), recommendation.""",
     ),
 ]
+
 
 def create_default_library(root: Path | None = None) -> PromptLibrary:
     """Create a PromptLibrary with ATOS default prompts."""

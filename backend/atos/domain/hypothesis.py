@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
 from uuid import uuid4
 
 
@@ -24,13 +25,13 @@ class Hypothesis:
     status: HypothesisStatus = HypothesisStatus.DRAFT
     version: int = 1
     hypothesis_id: str = field(default_factory=lambda: f"hyp.{uuid4().hex[:8]}")
-    metadata: dict = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.title:
             raise ValueError("title is required")
 
-    def advance(self, status: HypothesisStatus) -> "Hypothesis":
+    def advance(self, status: HypothesisStatus) -> Hypothesis:
         """Produce a new version of the hypothesis with a new status."""
         return Hypothesis(
             hypothesis_id=self.hypothesis_id,

@@ -1,5 +1,7 @@
 """P0 pairs strategy: cointegration-based statistical arbitrage module."""
 
+from typing import Any
+
 from atos.domain.intent import Intent, IntentSide
 from atos.events.base import DomainEvent
 from atos.strat.statarb.pairs.config import PairsConfig
@@ -49,8 +51,8 @@ class StatArbPairs:
             hypothesis_id=self.config.hypothesis_id,
             strategy=STRATEGY,
             qty_rule=self.config.qty_rule,
+            notional_usd=self.config.notional_usd,
             rationale=rationale,
-            metadata={"notional_usd": self.config.notional_usd},
         )
 
     def _entry_intents(self, pair: tuple[str, str], z: float) -> list[Intent]:
@@ -77,14 +79,14 @@ class StatArbPairs:
             self._make_intent(b, IntentSide.SELL, "statarb_pairs_exit"),
         ]
 
-    def __call__(self, state: dict, event: DomainEvent) -> list[Intent]:
+    def __call__(self, state: dict[str, Any], event: DomainEvent) -> list[Intent]:
         self._record(event)
         out: list[Intent] = []
         for pair in self.config.pairs:
             if not self._bar_ready(pair):
                 continue
             z = self._spread_z(pair)
-            pair_key = tuple(pair)
+            pair_key: tuple[str, str] = (pair[0], pair[1])
             if pair_key in self._positioned:
                 if in_position_action(z, self.config) == "exit":
                     direction = self._positioned.pop(pair_key)
