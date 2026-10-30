@@ -1128,6 +1128,6 @@ root. A backend-local README fixes editable and distribution builds.
 
 Remaining Phase B work includes richer environment/LM Studio configuration,
 structured/request-ID logging, actual readiness reporting, and any justified
-connection pooling. The remote CI matrix has not yet run for this branch;
-Windows and Python 3.12 require their own verification. The local test suite
-currently emits a Starlette `httpx` TestClient deprecation warning.
+connection pooling. GitHub CI passed on Python 3.11 and 3.12 on Linux, as did
+the frontend job; Windows has not been verified. The local test suite currently
+emits a Starlette `httpx` TestClient deprecation warning.
