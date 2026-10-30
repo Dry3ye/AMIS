@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Callable
+from collections.abc import Callable
 
 from atos.events.base import DomainEvent
 from atos.events.types import OrderFilledEvent
@@ -52,35 +52,48 @@ class SimulatedExchange(ExecutionAdapter):
             if fill is None:
                 continue
             self._pending.pop(plan_id)
-            self._fills.append(
-                (plan_id, symbol, plan.side.value, fill, plan.quantity)
-            )
+            self._fills.append((plan_id, symbol, plan.side.value, fill, plan.quantity))
             self._emit_fill(plan, fill)
 
-    def _maybe_fill(self, plan, close, high, low):
+    def _maybe_fill(
+        self, plan: ExecutionPlan, close: float, high: float, low: float
+    ) -> float | None:
         if plan.order_type == OrderType.MARKET:
             return self._cost.apply(close, plan.quantity, is_buy=plan.side.value == "buy")
         if plan.order_type == OrderType.LIMIT and plan.limit_price is not None:
-            touched = low <= plan.limit_price if plan.side.value == "buy" else high >= plan.limit_price
+            touched = (
+                low <= plan.limit_price if plan.side.value == "buy" else high >= plan.limit_price
+            )
             return plan.limit_price if touched else None
         if plan.order_type == OrderType.STOP and plan.stop_price is not None:
-            touched = high >= plan.stop_price if plan.side.value == "buy" else low <= plan.stop_price
+            touched = (
+                high >= plan.stop_price if plan.side.value == "buy" else low <= plan.stop_price
+            )
             if not touched:
                 return None
             slippage = plan.stop_price * self._cost.slippage_bps / 10_000
-            return plan.stop_price + slippage if plan.side.value == "buy" else plan.stop_price - slippage
+            return (
+                plan.stop_price + slippage
+                if plan.side.value == "buy"
+                else plan.stop_price - slippage
+            )
         return None
 
     def _emit_fill(self, plan: ExecutionPlan, price: float) -> None:
         if self._callback is None:
             return
-        self._callback(OrderFilledEvent(aggregate_id=plan.instrument_symbol, payload={
-            "plan_id": plan.plan_id,
-            "intent_id": plan.intent_id,
-            "fill_price": price,
-            "quantity": plan.quantity,
-            "side": plan.side.value,
-        }))
+        self._callback(
+            OrderFilledEvent(
+                aggregate_id=plan.instrument_symbol,
+                payload={
+                    "plan_id": plan.plan_id,
+                    "intent_id": plan.intent_id,
+                    "fill_price": price,
+                    "quantity": plan.quantity,
+                    "side": plan.side.value,
+                },
+            )
+        )
 
     @property
     def pending_count(self) -> int:

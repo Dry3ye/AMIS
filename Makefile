@@ -1,0 +1,57 @@
+# Linux/macOS developer shortcuts. Windows can use scripts/setup.bat and the
+# commands in README.md; these targets intentionally do not require Docker.
+PYTHON ?= python3
+VENV ?= $(CURDIR)/.venv
+PY := $(VENV)/bin/python
+UV := $(VENV)/bin/uv
+
+.PHONY: install test test-backend test-frontend lint typecheck build dist check check-lock lock dev-api dev-web
+
+install:
+	$(PYTHON) -m venv "$(VENV)"
+	"$(PY)" -m pip install -r backend/requirements-dev.txt
+	"$(PY)" -m pip install --no-deps -e backend
+	"$(PY)" -m pip check
+	cd frontend && npm ci
+
+test: test-backend test-frontend
+
+test-backend:
+	cd backend && "$(PY)" -m pytest --cov=atos --cov-report=term-missing --cov-fail-under=80
+
+test-frontend:
+	cd frontend && npm test
+
+lint:
+	cd backend && "$(VENV)/bin/ruff" check . && "$(VENV)/bin/ruff" format --check .
+
+typecheck:
+	cd backend && "$(VENV)/bin/mypy" atos
+
+build:
+	cd frontend && npm run build
+
+dist:
+	cd backend && "$(PY)" -m build
+
+check: check-lock lint typecheck test build
+
+check-lock:
+	@set -eu; cd backend; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		"$(UV)" lock --check --offline; \
+		"$(UV)" export --locked --offline --no-header --no-emit-project > "$$tmp/runtime.txt"; \
+		"$(UV)" export --locked --offline --no-header --no-emit-project --extra dev > "$$tmp/dev.txt"; \
+		diff -u requirements.txt "$$tmp/runtime.txt"; \
+		diff -u requirements-dev.txt "$$tmp/dev.txt"
+
+# After editing pyproject.toml, update the cross-platform lock and both pip exports.
+lock:
+	cd backend && "$(UV)" lock
+	cd backend && "$(UV)" export --locked --no-header --no-emit-project -o requirements.txt
+	cd backend && "$(UV)" export --locked --no-header --no-emit-project --extra dev -o requirements-dev.txt
+
+dev-api:
+	cd backend && "$(VENV)/bin/uvicorn" atos.main:app --reload --host 127.0.0.1
+
+dev-web:
+	cd frontend && npm run dev

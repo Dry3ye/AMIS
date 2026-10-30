@@ -1,21 +1,32 @@
 """Domain entity tests."""
 
 import pytest
-
-from atos.domain.instrument import Instrument, InstrumentStatus
 from atos.domain.hypothesis import Hypothesis, HypothesisStatus
+from atos.domain.instrument import Instrument, InstrumentStatus
 from atos.domain.intent import Intent, IntentSide, IntentStatus
 
 
 class TestInstrument:
     def test_default_status_active(self) -> None:
-        instr = Instrument(symbol="BTCUSDT", asset_class="crypto", quote_ccy="USDT", base_ccy="BTC", venue="binance")
+        instr = Instrument(
+            symbol="BTCUSDT",
+            asset_class="crypto",
+            quote_ccy="USDT",
+            base_ccy="BTC",
+            venue="binance",
+        )
         assert instr.status == InstrumentStatus.ACTIVE
         assert instr.version == 1
         assert instr.instrument_id
 
     def test_transition_bumps_version(self) -> None:
-        instr = Instrument(symbol="BTCUSDT", asset_class="crypto", quote_ccy="USDT", base_ccy="BTC", venue="binance")
+        instr = Instrument(
+            symbol="BTCUSDT",
+            asset_class="crypto",
+            quote_ccy="USDT",
+            base_ccy="BTC",
+            venue="binance",
+        )
         delisted = instr.transition(InstrumentStatus.DELISTED)
         assert delisted.version == 2
         assert delisted.status == InstrumentStatus.DELISTED
@@ -24,7 +35,9 @@ class TestInstrument:
 
     def test_requires_symbol_and_venue(self) -> None:
         with pytest.raises(ValueError):
-            Instrument(symbol="", asset_class="crypto", quote_ccy="USDT", base_ccy="BTC", venue="binance")
+            Instrument(
+                symbol="", asset_class="crypto", quote_ccy="USDT", base_ccy="BTC", venue="binance"
+            )
 
 
 class TestHypothesis:
@@ -47,7 +60,12 @@ class TestHypothesis:
 
 class TestIntent:
     def test_defaults(self) -> None:
-        intent = Intent(side=IntentSide.BUY, instrument_symbol="BTCUSDT", hypothesis_id="hyp.abc", strategy="strat.statarb.pairs")
+        intent = Intent(
+            side=IntentSide.BUY,
+            instrument_symbol="BTCUSDT",
+            hypothesis_id="hyp.abc",
+            strategy="strat.statarb.pairs",
+        )
         assert intent.status == IntentStatus.CREATED
         assert intent.qty_rule == "risk_1pct"
         assert intent.intent_id.startswith("int.")

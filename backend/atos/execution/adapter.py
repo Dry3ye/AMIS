@@ -7,11 +7,11 @@ They normalize venue traffic to/from canonical events.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Callable
+from collections.abc import Callable
 
-from atos.kernel.execution import ExecutionPlan
 from atos.events.base import DomainEvent
 from atos.execution.types import SubmissionAck
+from atos.kernel.execution import ExecutionPlan
 
 
 class ExecutionAdapter(ABC):

@@ -1,26 +1,24 @@
 """Kernel determinism and pipeline tests (Phase 2)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from atos.kernel.time import FixedClock, VirtualClock
-from atos.kernel.bus import EventBus
-from atos.kernel.risk import RiskGate, RiskLimits, RiskDecision
-from atos.kernel.execution import ExecutionPlanner, ExecutionPlan, OrderType
 from atos.domain.intent import Intent, IntentSide
 from atos.events.base import DomainEvent
-from atos.events.types import IntentCreatedEvent, MarketDataEvent
-
+from atos.kernel.bus import EventBus
+from atos.kernel.execution import ExecutionPlanner, OrderType
+from atos.kernel.risk import RiskGate, RiskLimits
+from atos.kernel.time import FixedClock, VirtualClock
 
 # ─── Clock tests ──────────────────────────────────────────────────────────────
 
 
 def test_fixed_clock_always_returns_same_time() -> None:
-    clock = FixedClock(datetime(2026, 1, 1, tzinfo=timezone.utc))
+    clock = FixedClock(datetime(2026, 1, 1, tzinfo=UTC))
     assert clock.utcnow() == clock.utcnow()
 
 
 def test_virtual_clock_advances_by_step() -> None:
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
     clock = VirtualClock(start)
     t1 = clock.utcnow()
     t2 = clock.utcnow()
@@ -58,7 +56,10 @@ def test_bus_preserves_determinism_across_multiple_runs() -> None:
 def test_bus_subscribe_is_idempotent() -> None:
     bus = EventBus()
     received: list[str] = []
-    handler = lambda e: received.append(e.aggregate_id)
+
+    def handler(e) -> None:
+        received.append(e.aggregate_id)
+
     bus.subscribe("test.event", handler)
     bus.subscribe("test.event", handler)  # duplicate ignored
     bus.publish(DomainEvent(event_type="test.event", aggregate_id="x"))
@@ -81,8 +82,12 @@ def test_bus_pending_and_processed_counts() -> None:
 
 
 def _make_intent(strategy: str = "strat.statarb.pairs") -> Intent:
-    return Intent(side=IntentSide.BUY, instrument_symbol="BTCUSDT",
-                  hypothesis_id="hyp.test", strategy=strategy)
+    return Intent(
+        side=IntentSide.BUY,
+        instrument_symbol="BTCUSDT",
+        hypothesis_id="hyp.test",
+        strategy=strategy,
+    )
 
 
 def test_risk_gate_admits_valid_intent() -> None:
@@ -146,8 +151,14 @@ def test_execution_planner_builds_market_order() -> None:
 
 def test_execution_planner_unresolvable_qty_raises() -> None:
     planner = ExecutionPlanner(qty_by_rule={})
-    intent = Intent(side=IntentSide.BUY, instrument_symbol="BTCUSDT",
-                    hypothesis_id="hyp.x", strategy="strat.x", qty_rule="unknown")
+    intent = Intent(
+        side=IntentSide.BUY,
+        instrument_symbol="BTCUSDT",
+        hypothesis_id="hyp.x",
+        strategy="strat.x",
+        qty_rule="unknown",
+    )
     import pytest
+
     with pytest.raises(ValueError, match="unresolvable qty_rule"):
         planner.plan(intent)

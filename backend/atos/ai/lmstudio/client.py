@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-import os
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, AsyncIterator, Iterator, Optional
+from typing import Any, cast
 
 import httpx
 
@@ -27,8 +27,8 @@ class LMStudioClient:
 
     def __init__(self, config: LMStudioConfig | None = None) -> None:
         self.config = config or LMStudioConfig()
-        self._client: Optional[httpx.Client] = None
-        self._async_client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.Client | None = None
+        self._async_client: httpx.AsyncClient | None = None
 
     def _get_client(self) -> httpx.Client:
         if self._client is None:
@@ -37,7 +37,9 @@ class LMStudioClient:
 
     def _get_async_client(self) -> httpx.AsyncClient:
         if self._async_client is None:
-            self._async_client = httpx.AsyncClient(base_url=self.config.base_url, timeout=self.config.timeout)
+            self._async_client = httpx.AsyncClient(
+                base_url=self.config.base_url, timeout=self.config.timeout
+            )
         return self._async_client
 
     def close(self) -> None:
@@ -62,21 +64,40 @@ class LMStudioClient:
         model: str | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
-        stream: bool = False,
-    ) -> dict[str, Any] | Iterator[dict[str, Any]]:
-        """Send a chat completion request."""
-        payload = {
+    ) -> dict[str, Any]:
+        """Send a chat completion request and return the parsed response."""
+        payload = self._payload(messages, model, temperature, max_tokens, stream=False)
+        resp = self._get_client().post("/chat/completions", json=payload)
+        resp.raise_for_status()
+        return cast(dict[str, Any], resp.json())
+
+    def stream(
+        self,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        """Stream chat completion chunks."""
+        payload = self._payload(messages, model, temperature, max_tokens, stream=True)
+        return self._stream_chat(payload)
+
+    def _payload(
+        self,
+        messages: list[dict[str, str]],
+        model: str | None,
+        temperature: float | None,
+        max_tokens: int | None,
+        *,
+        stream: bool,
+    ) -> dict[str, Any]:
+        return {
             "model": model or self.config.model,
             "messages": messages,
             "temperature": temperature if temperature is not None else self.config.temperature,
             "max_tokens": max_tokens or self.config.max_tokens,
             "stream": stream,
         }
-        if stream:
-            return self._stream_chat(payload)
-        resp = self._get_client().post("/chat/completions", json=payload)
-        resp.raise_for_status()
-        return resp.json()
 
     def _stream_chat(self, payload: dict[str, Any]) -> Iterator[dict[str, Any]]:
         with self._get_client().stream("POST", "/chat/completions", json=payload) as resp:
@@ -97,24 +118,28 @@ class LMStudioClient:
         model: str | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
-        stream: bool = False,
-    ) -> dict[str, Any] | AsyncIterator[dict[str, Any]]:
+    ) -> dict[str, Any]:
         """Async chat completion."""
-        payload = {
-            "model": model or self.config.model,
-            "messages": messages,
-            "temperature": temperature if temperature is not None else self.config.temperature,
-            "max_tokens": max_tokens or self.config.max_tokens,
-            "stream": stream,
-        }
-        if stream:
-            return self._astream_chat(payload)
+        payload = self._payload(messages, model, temperature, max_tokens, stream=False)
         resp = await self._get_async_client().post("/chat/completions", json=payload)
         resp.raise_for_status()
-        return resp.json()
+        return cast(dict[str, Any], resp.json())
+
+    def astream(
+        self,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Async streaming chat completion."""
+        payload = self._payload(messages, model, temperature, max_tokens, stream=True)
+        return self._astream_chat(payload)
 
     async def _astream_chat(self, payload: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
-        async with self._get_async_client().stream("POST", "/chat/completions", json=payload) as resp:
+        async with self._get_async_client().stream(
+            "POST", "/chat/completions", json=payload
+        ) as resp:
             resp.raise_for_status()
             async for line in resp.aiter_lines():
                 if line.startswith("data: "):
@@ -147,8 +172,8 @@ class ATOSAI:
 
     def __init__(
         self,
-        prompt_library=None,
-        rag=None,
+        prompt_library: Any = None,
+        rag: Any = None,
         lm_client: LMStudioClient | None = None,
         lm_config: LMStudioConfig | None = None,
     ) -> None:
@@ -181,14 +206,19 @@ class ATOSAI:
             rationale=rationale,
         )
 
-        resp = self.lm.chat([
-            {"role": "system", "content": "You are an institutional trade reviewer. Output only valid JSON."},
-            {"role": "user", "content": prompt},
-        ])
+        resp = self.lm.chat(
+            [
+                {
+                    "role": "system",
+                    "content": "You are an institutional trade reviewer. Output only valid JSON.",
+                },
+                {"role": "user", "content": prompt},
+            ]
+        )
 
         try:
             content = resp["choices"][0]["message"]["content"]
-            return json.loads(content)
+            return cast(dict[str, Any], json.loads(content))
         except Exception as e:
             return {"error": f"Failed to parse review: {e}", "raw": resp}
 
@@ -215,14 +245,19 @@ class ATOSAI:
             universe=universe,
         )
 
-        resp = self.lm.chat([
-            {"role": "system", "content": "You are a quant research reviewer. Output only valid JSON."},
-            {"role": "user", "content": prompt},
-        ])
+        resp = self.lm.chat(
+            [
+                {
+                    "role": "system",
+                    "content": "You are a quant research reviewer. Output only valid JSON.",
+                },
+                {"role": "user", "content": prompt},
+            ]
+        )
 
         try:
             content = resp["choices"][0]["message"]["content"]
-            return json.loads(content)
+            return cast(dict[str, Any], json.loads(content))
         except Exception as e:
             return {"error": f"Failed to parse critique: {e}", "raw": resp}
 
@@ -245,14 +280,16 @@ class ATOSAI:
             lookback_days=lookback_days,
         )
 
-        resp = self.lm.chat([
-            {"role": "system", "content": "You are a regime analyst. Output only valid JSON."},
-            {"role": "user", "content": prompt},
-        ])
+        resp = self.lm.chat(
+            [
+                {"role": "system", "content": "You are a regime analyst. Output only valid JSON."},
+                {"role": "user", "content": prompt},
+            ]
+        )
 
         try:
             content = resp["choices"][0]["message"]["content"]
-            return json.loads(content)
+            return cast(dict[str, Any], json.loads(content))
         except Exception as e:
             return {"error": f"Failed to parse assessment: {e}", "raw": resp}
 
@@ -264,7 +301,7 @@ class ATOSAI:
         results = self.rag.query(question, k=k, **filters)
         context = self.rag.build_context(results)
 
-        prompt = f"""Answer the question using ONLY the provided context. Cite sources inline like [Source 1].
+        prompt = f"""Answer using ONLY the provided context. Cite sources inline like [Source 1].
 
 Context:
 {context}
@@ -273,10 +310,17 @@ Question: {question}
 
 Answer:"""
 
-        resp = self.lm.chat([
-            {"role": "system", "content": "You are a research assistant. Answer only from context. Cite sources."},
-            {"role": "user", "content": prompt},
-        ])
+        resp = self.lm.chat(
+            [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a research assistant. Answer only from context. Cite sources."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ]
+        )
 
         try:
             content = resp["choices"][0]["message"]["content"]

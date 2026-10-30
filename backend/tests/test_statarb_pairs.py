@@ -1,30 +1,36 @@
 """Phase 5: StatArb pairs module — signals, module, golden pipeline."""
 
 import pytest
-
 from atos.domain.intent import IntentSide
 from atos.events.types import MarketBarEvent
 from atos.runtime.backtest import BacktestRuntime
-from atos.strat.statarb.pairs import PairsConfig, StatArbPairs, STRATEGY
+from atos.strat.statarb.pairs import STRATEGY, PairsConfig, StatArbPairs
 from atos.strat.statarb.pairs.signals.cointegration import estimate_beta
 from atos.strat.statarb.pairs.signals.entry_exit import decision, in_position_action
-from atos.strat.statarb.pairs.signals.spread import rolling_spread, z_score
+from atos.strat.statarb.pairs.signals.spread import z_score
 
 CFG = PairsConfig(lookback=50, z_entry=2.0, z_exit=0.5, z_kill=6.0)
 
 
 def bar(symbol, close):
-    return MarketBarEvent(aggregate_id=symbol, payload={
-        "open": close, "high": close, "low": close, "close": close, "volume": 1000.0,
-    })
+    return MarketBarEvent(
+        aggregate_id=symbol,
+        payload={
+            "open": close,
+            "high": close,
+            "low": close,
+            "close": close,
+            "volume": 1000.0,
+        },
+    )
 
 
 def coint_series(n=180, joint=181, spur=52):
     """Base cointegrated series + one spike on leg A to force entry + reversion."""
     pairs = []
-    for i in range(spur):
-        pairs.append((joint, joint))          # flat spread -> z ~ 0
-    for i in range(n):
+    for _ in range(spur):
+        pairs.append((joint, joint))  # flat spread -> z ~ 0
+    for _ in range(n):
         pairs.append((joint, joint))
     # 4-sigma divergence: leg A spikes then reverts
     pairs.extend([(joint + 4.0, joint)] * 3)
@@ -71,13 +77,15 @@ def test_module_emits_pair_entry_then_direction_reversed_exit():
         (intents[i].instrument_symbol, intents[i + 1].instrument_symbol)
         for i in range(0, len(intents), 2)
     ]
-    assert all(l == ("XAUUSD", "XAGUSD") for l in legs)
+    assert all(leg == ("XAUUSD", "XAGUSD") for leg in legs)
     # First signal is the +z entry: leg A rich -> sell A / buy B
     assert intents[0].side == IntentSide.SELL
     assert intents[1].side == IntentSide.BUY
+
     # Every position is eventually reversed: sells of A == buys of A (and B)
     def counts(symbol, side):
         return sum(1 for i in intents if i.instrument_symbol == symbol and i.side == side)
+
     assert counts("XAUUSD", IntentSide.SELL) == counts("XAUUSD", IntentSide.BUY)
     assert counts("XAGUSD", IntentSide.BUY) == counts("XAGUSD", IntentSide.SELL)
 
@@ -90,7 +98,8 @@ def test_golden_pipeline_e2e_and_determinism():
 
     def run_once():
         rt = BacktestRuntime(
-            bars=bars, strategy=StatArbPairs(CFG),
+            bars=bars,
+            strategy=StatArbPairs(CFG),
         )
         rt.run()
         return [(p, q) for _, _, _, p, q in rt.fills]

@@ -1,11 +1,18 @@
-"""Pydantic schemas for ATOS API (Phase 7)."""
+"""Pydantic schemas for the ATOS API.
+
+Request models bound every input that drives CPU or storage work; unknown
+fields are rejected so a typo in a config key returns 422 instead of 500.
+"""
 
 from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
-from pydantic import BaseModel, Field
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+MAX_BACKTEST_BARS = 50_000
 
 
 class RunType(str, Enum):
@@ -27,11 +34,34 @@ class StrategyInfo(BaseModel):
     parameters: dict[str, Any]
 
 
+class PairsConfigInput(BaseModel):
+    """Validated subset of ``PairsConfig`` accepted over HTTP."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pairs: list[tuple[str, str]] | None = None
+    beta_mode: Literal["fixed", "ols"] | None = None
+    lookback: int | None = Field(None, ge=2, le=10_000)
+    z_entry: float | None = Field(None, gt=0, le=10)
+    z_exit: float | None = Field(None, ge=0, le=10)
+    z_kill: float | None = Field(None, gt=0, le=50)
+    qty_rule: Literal["fixed_100", "risk_1pct"] | None = None
+    notional_usd: float | None = Field(None, gt=0, le=10_000_000)
+    hypothesis_id: str | None = Field(None, min_length=1, max_length=128)
+
+
 class BacktestRequest(BaseModel):
-    strategy: str = "strat.statarb.pairs"
-    seed: int = 42
-    n_flat: int = 180
-    config: Optional[dict[str, Any]] = None
+    model_config = ConfigDict(extra="forbid")
+
+    strategy: Literal["strat.statarb.pairs"] = "strat.statarb.pairs"
+    seed: int = Field(42, ge=0, le=2**31 - 1)
+    n_flat: int = Field(
+        180,
+        ge=10,
+        le=MAX_BACKTEST_BARS,
+        description="Number of flat (pre-signal) bars in the synthetic series.",
+    )
+    config: PairsConfigInput | None = None
 
 
 class BacktestResponse(BaseModel):
@@ -48,31 +78,26 @@ class RunListItem(BaseModel):
     strategy: str
     status: RunStatus
     started_at: datetime
-    finished_at: Optional[datetime] = None
+    finished_at: datetime | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class RunDetail(BaseModel):
-    run_id: str
-    run_type: RunType
-    strategy: str
-    status: RunStatus
-    started_at: datetime
-    finished_at: Optional[datetime] = None
-    dataset_id: Optional[str] = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
+class RunDetail(RunListItem):
+    dataset_id: str | None = None
     events: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class DatasetRegisterRequest(BaseModel):
-    dataset_id: str
-    symbol: str
-    timeframe: str
-    source: str
-    rows: int = 0
-    start: Optional[datetime] = None
-    end: Optional[datetime] = None
-    checksum: Optional[str] = None
+    model_config = ConfigDict(extra="forbid")
+
+    dataset_id: str = Field(..., min_length=1, max_length=128)
+    symbol: str = Field(..., min_length=1, max_length=32)
+    timeframe: str = Field(..., min_length=1, max_length=16)
+    source: str = Field(..., min_length=1, max_length=64)
+    rows: int = Field(0, ge=0)
+    start: datetime | None = None
+    end: datetime | None = None
+    checksum: str | None = None
 
 
 class DatasetResponse(BaseModel):
@@ -81,9 +106,9 @@ class DatasetResponse(BaseModel):
     timeframe: str
     source: str
     rows: int
-    start: Optional[datetime] = None
-    end: Optional[datetime] = None
-    checksum: Optional[str] = None
+    first_ts: str | None = None
+    last_ts: str | None = None
+    checksum: str | None = None
     registered_at: datetime
 
 
@@ -91,23 +116,7 @@ class HealthResponse(BaseModel):
     status: str
     service: str
     version: str
-
-
-class WSMessageType(str, Enum):
-    RUN_STARTED = "run_started"
-    RUN_PROGRESS = "run_progress"
-    RUN_COMPLETED = "run_completed"
-    RUN_FAILED = "run_failed"
-    FILL = "fill"
-    INTENT = "intent"
-    METRICS_UPDATE = "metrics_update"
-
-
-class WSMessage(BaseModel):
-    type: WSMessageType
-    run_id: str
-    timestamp: datetime
-    payload: dict[str, Any]
+    database: str
 
 
 class JournalEntryType(str, Enum):
@@ -143,13 +152,13 @@ class JournalEntryResponse(BaseModel):
     max_drawdown: float | None = None
     turnover: float | None = None
     ai_summary: dict[str, Any] | None = None
-    tags: list[str] = []
+    tags: list[str] = Field(default_factory=list)
     created_at: str
 
 
 class JournalSearchRequest(BaseModel):
-    q: str
-    limit: int = 20
+    q: str = Field(..., min_length=1)
+    limit: int = Field(20, ge=1, le=100)
 
 
 class JournalSearchResponse(BaseModel):

@@ -4,7 +4,15 @@ __pycache__/
 node_modules/
 frontend/dist/
 data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.sqlite
 data/historical/
 .env
 .pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
 *.egg-info/
+build/
+dist/

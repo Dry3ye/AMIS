@@ -11,7 +11,15 @@ spike drives an entry, then the reversion drives the exit.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from atos.events.types import MarketBarEvent
+
+# Synthetic bars start at a fixed epoch and step by one hour per pair sample so
+# the generated stream is a pure function of its arguments: no wall clock and no
+# random ids leak into the fixture (ADR-006).
+BAR_EPOCH = datetime(2020, 1, 1, tzinfo=UTC)
+BAR_INTERVAL = timedelta(hours=1)
 
 
 def cointegrated_pairs(
@@ -44,15 +52,29 @@ def cointegrated_pairs(
 
 
 def bars_from_pairs(pairs: list[tuple[float, float]]) -> list[MarketBarEvent]:
-    """Convert pair closes into interleaved market bars for both legs."""
+    """Convert pair closes into interleaved market bars for both legs.
+
+    Identity and timestamp are derived from the sample index, so two calls with
+    the same arguments return equal events.
+    """
     out: list[MarketBarEvent] = []
-    for a, b in pairs:
-        out.append(MarketBarEvent(aggregate_id="XAUUSD", payload={
-            "open": a, "high": a, "low": a, "close": a, "volume": 1000.0,
-        }))
-        out.append(MarketBarEvent(aggregate_id="XAGUSD", payload={
-            "open": b, "high": b, "low": b, "close": b, "volume": 1000.0,
-        }))
+    for index, (a, b) in enumerate(pairs):
+        occurred_at = BAR_EPOCH + index * BAR_INTERVAL
+        for symbol, close in (("XAUUSD", a), ("XAGUSD", b)):
+            out.append(
+                MarketBarEvent(
+                    event_id=f"evt.synthetic.{symbol}.{index:06d}",
+                    occurred_at=occurred_at,
+                    aggregate_id=symbol,
+                    payload={
+                        "open": close,
+                        "high": close,
+                        "low": close,
+                        "close": close,
+                        "volume": 1000.0,
+                    },
+                )
+            )
     return out
 
 

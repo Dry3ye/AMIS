@@ -6,18 +6,15 @@ import tempfile
 from pathlib import Path
 
 import pytest
-
 from atos.ai import (
     PromptLibrary,
     PromptTemplate,
-    create_default_library,
     RAGIndex,
-    ResearchRAG,
     SimpleEmbedder,
+    create_default_library,
     create_research_rag,
 )
 from atos.ai.lmstudio.client import LMStudioConfig
-
 
 # Shared temp directory for tests that need file persistence
 _test_tmp_dir: tempfile.TemporaryDirectory | None = None
@@ -43,12 +40,18 @@ def cleanup_test_tmp() -> None:
 def test_prompt_library_defaults():
     # Use a fresh library with no persisted files
     import tempfile
+
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "prompts"
         lib = create_default_library(root)
         assert len(lib.list()) == 4
         names = {p.name for p in lib.list()}
-        assert names == {"trade_review", "hypothesis_critique", "regime_assessment", "parameter_sensitivity"}
+        assert names == {
+            "trade_review",
+            "hypothesis_critique",
+            "regime_assessment",
+            "parameter_sensitivity",
+        }
 
 
 def test_prompt_template_render():
@@ -65,8 +68,8 @@ def test_prompt_template_render():
         t.render(name="World")  # missing value
 
 
-def test_prompt_library_register_and_get():
-    lib = PromptLibrary()
+def test_prompt_library_register_and_get(tmp_path):
+    lib = PromptLibrary(tmp_path / "prompts")
     t = PromptTemplate(name="custom", version=2, template="Test {x}", parameters=["x"])
     lib.register(t)
     got = lib.get("custom", 2)
@@ -114,8 +117,14 @@ def test_rag_index_add_and_search():
     from atos.ai.rag.index import Document
 
     # Use very distinct content for hash-based embedder
-    doc1 = Document(doc_id="a", content="AAAAAAAAAA statistical arbitrage pairs trading", metadata={"type": "note"})
-    doc2 = Document(doc_id="b", content="BBBBBBBBBB risk management position sizing", metadata={"type": "note"})
+    doc1 = Document(
+        doc_id="a",
+        content="AAAAAAAAAA statistical arbitrage pairs trading",
+        metadata={"type": "note"},
+    )
+    doc2 = Document(
+        doc_id="b", content="BBBBBBBBBB risk management position sizing", metadata={"type": "note"}
+    )
     idx.add(doc1)
     idx.add(doc2)
 
@@ -149,7 +158,9 @@ def test_rag_index_metadata_filter_tags_array():
     from atos.ai.rag.index import Document
 
     doc1 = Document(doc_id="a", content="pairs trading", metadata={"tags": ["stat_arb", "etf"]})
-    doc2 = Document(doc_id="b", content="momentum trading", metadata={"tags": ["momentum", "crypto"]})
+    doc2 = Document(
+        doc_id="b", content="momentum trading", metadata={"tags": ["momentum", "crypto"]}
+    )
     idx.add(doc1)
     idx.add(doc2)
 

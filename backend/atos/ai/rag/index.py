@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from atos.db.connection import connect
+from atos.db.migrate import migrate
 
 
 @dataclass(frozen=True)
@@ -51,37 +53,25 @@ class RAGIndex:
         self._init_db()
 
     def _init_db(self) -> None:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS documents (
-                    doc_id TEXT PRIMARY KEY,
-                    content TEXT NOT NULL,
-                    metadata TEXT NOT NULL,
-                    embedding TEXT NOT NULL,
-                    created_at TEXT DEFAULT (datetime('now'))
-                )
-                """
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_metadata ON documents (metadata)"
-            )
+        """Schema is owned by the migration runner (ADR-007)."""
+        migrate(self.db_path)
 
     def add(self, doc: Document) -> None:
         emb = doc.embedding or self.embedder.embed(doc.content)
-        with sqlite3.connect(self.db_path) as conn:
+        with connect(self.db_path) as conn:
             conn.execute(
-                "INSERT OR REPLACE INTO documents (doc_id, content, metadata, embedding) VALUES (?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO documents "
+                "(doc_id, content, metadata, embedding) VALUES (?, ?, ?, ?)",
                 (doc.doc_id, doc.content, json.dumps(doc.metadata), json.dumps(emb)),
             )
 
     def add_batch(self, docs: list[Document]) -> None:
-        with sqlite3.connect(self.db_path) as conn:
+        with connect(self.db_path) as conn:
             for doc in docs:
                 emb = doc.embedding or self.embedder.embed(doc.content)
                 conn.execute(
-                    "INSERT OR REPLACE INTO documents (doc_id, content, metadata, embedding) VALUES (?, ?, ?, ?)",
+                    "INSERT OR REPLACE INTO documents "
+                    "(doc_id, content, metadata, embedding) VALUES (?, ?, ?, ?)",
                     (doc.doc_id, doc.content, json.dumps(doc.metadata), json.dumps(emb)),
                 )
 
@@ -93,7 +83,7 @@ class RAGIndex:
     ) -> list[tuple[Document, float]]:
         """Cosine similarity search with optional metadata filter."""
         q_emb = self.embedder.embed(query)
-        with sqlite3.connect(self.db_path) as conn:
+        with connect(self.db_path) as conn:
             rows = conn.execute(
                 "SELECT doc_id, content, metadata, embedding FROM documents"
             ).fetchall()
@@ -115,7 +105,7 @@ class RAGIndex:
                 if not match:
                     continue
             emb = json.loads(emb_json)
-            sim = sum(a * b for a, b in zip(q_emb, emb))
+            sim = sum(a * b for a, b in zip(q_emb, emb, strict=True))
             results.append(
                 (
                     Document(doc_id=doc_id, content=content, metadata=metadata, embedding=emb),
@@ -127,7 +117,7 @@ class RAGIndex:
         return results[:k]
 
     def get(self, doc_id: str) -> Document | None:
-        with sqlite3.connect(self.db_path) as conn:
+        with connect(self.db_path) as conn:
             row = conn.execute(
                 "SELECT doc_id, content, metadata, embedding FROM documents WHERE doc_id = ?",
                 (doc_id,),
@@ -143,7 +133,7 @@ class RAGIndex:
         return None
 
     def delete(self, doc_id: str) -> bool:
-        with sqlite3.connect(self.db_path) as conn:
+        with connect(self.db_path) as conn:
             cur = conn.execute("DELETE FROM documents WHERE doc_id = ?", (doc_id,))
             return cur.rowcount > 0
 
@@ -214,7 +204,9 @@ class ResearchRAG:
         parts = []
         total = 0
         for i, (doc, score) in enumerate(results):
-            chunk = f"[Source {i+1}: {doc.metadata.get('note_id', 'unknown')}#{doc.metadata.get('chunk_index', 0)} (score={score:.3f})]\n{doc.content}\n"
+            source = doc.metadata.get("note_id", "unknown")
+            index = doc.metadata.get("chunk_index", 0)
+            chunk = f"[Source {i + 1}: {source}#{index} (score={score:.3f})]\n{doc.content}\n"
             if total + len(chunk) > max_chars:
                 break
             parts.append(chunk)

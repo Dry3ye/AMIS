@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "arena/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: backend (py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements-dev.txt
+            backend/uv.lock
+
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+          python -m pip install --no-deps -e .
+          python -m pip check
+
+      - name: Check lockfile and generated requirements
+        run: |
+          uv lock --check --offline
+          uv export --locked --offline --no-header --no-emit-project > "$RUNNER_TEMP/requirements.txt"
+          uv export --locked --offline --no-header --no-emit-project --extra dev > "$RUNNER_TEMP/requirements-dev.txt"
+          diff -u requirements.txt "$RUNNER_TEMP/requirements.txt"
+          diff -u requirements-dev.txt "$RUNNER_TEMP/requirements-dev.txt"
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Format check (ruff)
+        run: ruff format --check .
+
+      - name: Type check (mypy)
+        run: mypy atos
+
+      - name: Tests
+        run: pytest --cov=atos --cov-report=term-missing --cov-fail-under=80
+
+      - name: Build and smoke-test the installed wheel
+        run: |
+          python -m build --outdir "$RUNNER_TEMP/atos-dist"
+          python -m venv "$RUNNER_TEMP/atos-wheel-env"
+          "$RUNNER_TEMP/atos-wheel-env/bin/python" -m pip install -r requirements.txt
+          "$RUNNER_TEMP/atos-wheel-env/bin/python" -m pip install --no-deps "$RUNNER_TEMP"/atos-dist/*.whl
+          "$RUNNER_TEMP/atos-wheel-env/bin/python" -m pip check
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/atos-wheel-env/bin/python" "$GITHUB_WORKSPACE/backend/tests/verify_wheel_install.py"
+
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - name: UI tests
+        run: npm test
+      - name: Type check + build
+        run: npm run build

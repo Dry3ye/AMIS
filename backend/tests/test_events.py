@@ -1,7 +1,5 @@
 """Canonical event model tests (ADR-006)."""
 
-import json
-
 from atos.events.base import DomainEvent
 from atos.events.types import (
     HypothesisCreatedEvent,

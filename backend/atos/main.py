@@ -1,30 +1,68 @@
 """ATOS FastAPI application entry point."""
 
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from atos.api import router as api_router
+from atos import __version__
 from atos.api import journal_router
+from atos.api import router as api_router
+from atos.api.deps import get_settings
+from atos.api.errors import install_error_handlers
+from atos.api.schemas import HealthResponse
+from atos.db.migrate import migrate
 
-app = FastAPI(title="ATOS", version="0.1.0")
-
-app.include_router(api_router)
-app.include_router(journal_router)
+logger = logging.getLogger(__name__)
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
-@app.get("/api/health")
-def health() -> dict:
-    return {"status": "ok", "service": "atos", "version": "0.1.0"}
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Prepare the database once per process, not once per request."""
+    settings = get_settings()
+    migrate(settings.db_path)
+    logger.info("atos %s ready (db=%s)", __version__, settings.db_path)
+    yield
+
+
+app = FastAPI(
+    title="ATOS",
+    version=__version__,
+    description="Algorithmic Trading Operating System — deterministic kernel, research-first.",
+    lifespan=lifespan,
+)
+
+install_error_handlers(app)
+app.include_router(api_router)
+app.include_router(journal_router)
+
+
+@app.get("/api/health", response_model=HealthResponse, include_in_schema=False)
+def health() -> HealthResponse:
+    """Legacy alias kept for the shipped UI; /api/v1/health is canonical."""
+    settings = get_settings()
+    return HealthResponse(
+        status="ok",
+        service="atos",
+        version=__version__,
+        database=str(settings.db_path),
+    )
 
 
 if FRONTEND_DIST.is_dir():
     app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
 
-    @app.get("/{full_path:path}")
+    @app.get("/{full_path:path}", include_in_schema=False)
     def serve_spa(full_path: str) -> FileResponse:
+        # Never let the SPA fallback mask an API 404 with a 200 HTML response.
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail=f"Not found: /{full_path}")
         return FileResponse(FRONTEND_DIST / "index.html")

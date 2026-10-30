@@ -3,6 +3,16 @@ import { useState, useEffect } from "react";
 
 const API_BASE = "/api/v1";
 
+/** Pull a human-readable message out of a failed API response. */
+async function errorDetail(resp: Response): Promise<string> {
+  try {
+    const body = await resp.json();
+    return body.detail ?? body.title ?? `${resp.status} ${resp.statusText}`;
+  } catch {
+    return `${resp.status} ${resp.statusText}`;
+  }
+}
+
 function Nav() {
   const links = [
     { to: "/", label: "Overview" },
@@ -28,7 +38,7 @@ function Nav() {
 function Overview() {
   const [health, setHealth] = useState<any>(null);
   useEffect(() => {
-    fetch("/api/health").then((r) => r.json()).then(setHealth);
+    fetch(`${API_BASE}/health`).then((r) => r.json()).then(setHealth);
   }, []);
   return (
     <div style={{ padding: "1rem" }}>
@@ -79,7 +89,7 @@ function Datasets() {
       setForm({ dataset_id: "", symbol: "", timeframe: "", source: "", rows: 0 });
       setMsg("Registered!");
     } else {
-      setMsg("Failed");
+      setMsg(`Failed: ${await errorDetail(resp)}`);
     }
   };
 
@@ -109,16 +119,28 @@ function Backtest() {
   const [result, setResult] = useState<any>(null);
   const [config, setConfig] = useState({ strategy: "strat.statarb.pairs", seed: 42, n_flat: 180 });
 
+  const [error, setError] = useState("");
+
   const run = async () => {
     setLoading(true);
-    const resp = await fetch(`${API_BASE}/backtest`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(config),
-    });
-    const data = await resp.json();
-    setResult(data);
-    setLoading(false);
+    setError("");
+    setResult(null);
+    try {
+      const resp = await fetch(`${API_BASE}/backtest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(config),
+      });
+      if (!resp.ok) {
+        setError(await errorDetail(resp));
+      } else {
+        setResult(await resp.json());
+      }
+    } catch {
+      setError("Could not reach the API. Check the backend and try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -130,6 +152,7 @@ function Backtest() {
         <label style={{ marginLeft: "1rem" }}>Flat bars: <input type="number" value={config.n_flat} onChange={(e) => setConfig({ ...config, n_flat: parseInt(e.target.value) })} /></label>
       </div>
       <button onClick={run} disabled={loading}>{loading ? "Running..." : "Run Backtest"}</button>
+      {error && <p style={{ color: "#b00020" }}>Error: {error}</p>}
       {result && (
         <div style={{ marginTop: "1rem", border: "1px solid #ddd", padding: "1rem" }}>
           <h3>Result</h3>
@@ -206,20 +229,35 @@ function Runs() {
 
 function Journal() {
   const [runs, setRuns] = useState<any[]>([]);
+  const [entries, setEntries] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     fetch(`${API_BASE}/runs`).then((r) => r.json()).then(setRuns);
   }, []);
 
+  const openRun = async (run: any) => {
+    setSelected(run);
+    setError("");
+    const resp = await fetch(`${API_BASE}/journal/run/${run.run_id}`);
+    if (!resp.ok) {
+      setEntries([]);
+      setError(await errorDetail(resp));
+      return;
+    }
+    setEntries(await resp.json());
+  };
+
   return (
     <div style={{ padding: "1rem", display: "flex", gap: "1rem" }}>
       <div style={{ flex: 1 }}>
         <h2>Trade Journal</h2>
-        <p>Select a completed run to view trade journal entries.</p>
+        <p>Select a completed run to view its journalled trades and summary.</p>
+        {runs.length === 0 && <p>No runs yet — execute a backtest first.</p>}
         <ul>
-          {runs.filter(r => r.status === "completed").map((r) => (
-            <li key={r.run_id} onClick={() => fetch(`${API_BASE}/runs/${r.run_id}`).then(r => r.json()).then(setSelected)} style={{ cursor: "pointer" }}>
+          {runs.filter((r) => r.status === "completed").map((r) => (
+            <li key={r.run_id} onClick={() => openRun(r)} style={{ cursor: "pointer", marginBottom: "0.25rem" }}>
               {r.run_id} — {r.strategy} ({r.metadata?.fills || 0} fills)
             </li>
           ))}
@@ -228,12 +266,27 @@ function Journal() {
       {selected && (
         <div style={{ flex: 1, border: "1px solid #ddd", padding: "1rem" }}>
           <h3>Journal: {selected.run_id}</h3>
-          <p>Strategy: {selected.strategy}</p>
-          <p>Fills: {selected.metadata?.fills || 0}</p>
-          <details>
-            <summary>Full Run Data</summary>
-            <pre>{JSON.stringify(selected, null, 2)}</pre>
-          </details>
+          {error && <p style={{ color: "#b00020" }}>Error: {error}</p>}
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr style={{ textAlign: "left", borderBottom: "1px solid #ddd" }}>
+                <th>Type</th>
+                <th>Symbol</th>
+                <th>PnL</th>
+                <th>Sharpe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((e) => (
+                <tr key={e.entry_id} style={{ borderBottom: "1px solid #eee" }}>
+                  <td>{e.entry_type}</td>
+                  <td>{e.symbol ?? "—"}</td>
+                  <td>{e.pnl != null ? e.pnl.toFixed(2) : e.total_pnl != null ? e.total_pnl.toFixed(2) : "—"}</td>
+                  <td>{e.sharpe != null ? e.sharpe.toFixed(3) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>
@@ -245,7 +298,7 @@ function Settings() {
     <div style={{ padding: "1rem" }}>
       <h2>Settings</h2>
       <p>API Base: <code>{API_BASE}</code></p>
-      <p>WebSocket: <code>{"ws://localhost:8000/api/v1/ws/{run_id}"}</code></p>
+      <p>Run updates: poll <code>{"/api/v1/runs/{run_id}"}</code></p>
       <h3>Environment</h3>
       <ul>
         <li>Backend: FastAPI on port 8000</li>
