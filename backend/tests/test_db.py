@@ -3,6 +3,7 @@
 import sqlite3
 from pathlib import Path
 
+import pytest
 from atos.db.event_store import EventStore
 from atos.db.migrate import migrate
 from atos.events.types import IntentCreatedEvent, MarketDataEvent
@@ -34,6 +35,17 @@ def test_migration_is_idempotent(tmp_path: Path) -> None:
     with sqlite3.connect(db) as conn:
         rows = conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()
         assert rows[0] == 3
+
+
+def test_migration_fails_before_creating_db_if_scripts_are_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("atos.db.migrate.MIGRATIONS_DIR", tmp_path / "missing")
+    db = tmp_path / "test.db"
+
+    with pytest.raises(RuntimeError, match="No database migration scripts"):
+        migrate(db)
+    assert not db.exists()
 
 
 def test_event_store_append_and_replay(tmp_path: Path) -> None:

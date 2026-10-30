@@ -38,7 +38,7 @@ function Nav() {
 function Overview() {
   const [health, setHealth] = useState<any>(null);
   useEffect(() => {
-    fetch("/api/health").then((r) => r.json()).then(setHealth);
+    fetch(`${API_BASE}/health`).then((r) => r.json()).then(setHealth);
   }, []);
   return (
     <div style={{ padding: "1rem" }}>
@@ -125,17 +125,22 @@ function Backtest() {
     setLoading(true);
     setError("");
     setResult(null);
-    const resp = await fetch(`${API_BASE}/backtest`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(config),
-    });
-    if (!resp.ok) {
-      setError(await errorDetail(resp));
-    } else {
-      setResult(await resp.json());
+    try {
+      const resp = await fetch(`${API_BASE}/backtest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(config),
+      });
+      if (!resp.ok) {
+        setError(await errorDetail(resp));
+      } else {
+        setResult(await resp.json());
+      }
+    } catch {
+      setError("Could not reach the API. Check the backend and try again.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -293,7 +298,7 @@ function Settings() {
     <div style={{ padding: "1rem" }}>
       <h2>Settings</h2>
       <p>API Base: <code>{API_BASE}</code></p>
-      <p>WebSocket: <code>{"ws://localhost:8000/api/v1/ws/{run_id}"}</code></p>
+      <p>Run updates: poll <code>{"/api/v1/runs/{run_id}"}</code></p>
       <h3>Environment</h3>
       <ul>
         <li>Backend: FastAPI on port 8000</li>

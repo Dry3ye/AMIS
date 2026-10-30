@@ -1094,3 +1094,40 @@ wall-clock into every bar event.
 | Auth / rate limiting | Phase H; the system remains loopback-only by design |
 | `seed` semantics | `synthetic_bars` documents that the seed is inert; making it meaningful belongs with real ingestion (Phase F4) |
 | `UP042` (`str, Enum` → `StrEnum`) | Suppressed with a comment in `pyproject.toml`; semantics change (`__str__`), so it is a deliberate refactor, not a lint fix |
+
+---
+
+# APPENDIX D — PHASE B BUILD AND QUALITY INCREMENT (2026-10-30)
+
+This is an incremental continuation of Phase B, **not** a declaration that the
+whole phase is complete. The Phase A PR's Python 3.11 and 3.12 CI jobs both
+failed at the install step. A clean local reproduction identified the cause:
+setuptools rejects `readme = "../README.md"` because it is outside the package
+root. A backend-local README fixes editable and distribution builds.
+
+- `backend/uv.lock` now records a cross-platform resolution for Python 3.11/3.12;
+  runtime and dev pip requirements are generated from it with version pins and
+  hashes. The build backend is pinned separately. CI checks that the lock and
+  both exports agree, and the Windows setup installs from the runtime export.
+- The Python distribution explicitly includes SQL migrations, prompt templates,
+  and the pairs module's manifest/documentation. CI builds a wheel from an
+  sdist, installs it in a fresh runtime-only environment, and smoke-tests the
+  installed CLI, migrations, prompts, API, and a persisted backtest. Its test
+  uses an isolated temporary database. Migration now fails before creating a
+  database when no migration scripts are present, instead of reporting success.
+- CI enforces an 80% overall backend coverage floor; `Makefile` provides Linux
+  and macOS setup/check commands without changing the original no-Docker plan.
+- Frontend dependencies were updated, including React Router 7 and Vite 6, and
+  the Node requirement now matches their test tooling. Five UI tests cover
+  routing, backtest success, server errors, and network failure/retry. The UI
+  no longer advertises the removed WebSocket endpoint.
+- Local verification: a fresh source copy passed `make install && make check`
+  on Python 3.11; backend tests reported approximately 87% coverage. Frontend
+  tests/build also passed on Node 20 and 22. `npm audit` and a runtime
+  `pip-audit` reported no known vulnerabilities at the time of the check.
+
+Remaining Phase B work includes richer environment/LM Studio configuration,
+structured/request-ID logging, actual readiness reporting, and any justified
+connection pooling. The remote CI matrix has not yet run for this branch;
+Windows and Python 3.12 require their own verification. The local test suite
+currently emits a Starlette `httpx` TestClient deprecation warning.

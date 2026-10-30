@@ -58,29 +58,53 @@ AMIS/
 
 ## Getting started
 
+Requirements: Python 3.11 or 3.12 and Node.js 20, 22, or 24+. On Linux or macOS:
+
 ```bash
-# Backend (Python 3.11 or 3.12)
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r backend/requirements.txt -e backend
-
-# Run the API (serves the built SPA if frontend/dist exists)
-uvicorn atos.main:app --app-dir backend --reload
-
-# Frontend dev server (proxies /api to :8000)
-cd frontend && npm install && npm run dev
+make install             # create .venv, install locked dev dependencies, npm ci
+make test                # backend and frontend tests
+make dev-api             # terminal 1: API at http://127.0.0.1:8000
+make dev-web             # terminal 2: Vite dev server, proxies /api to the API
 ```
 
-Windows one-shot setup: `scripts\setup.bat`, then `scripts\run_prod.bat`.
+Alternatively, without `make`:
 
-### Quality gates (what CI runs)
+```bash
+python -m venv .venv
+source .venv/bin/activate                             # Windows: .venv\Scripts\activate
+python -m pip install -r backend/requirements-dev.txt
+python -m pip install --no-deps -e backend
+uvicorn atos.main:app --app-dir backend --reload       # terminal 1
+cd frontend && npm ci && npm run dev                  # terminal 2
+```
+
+Windows one-shot runtime setup: `scripts\setup.bat`, then `scripts\run_prod.bat`.
+That script installs the smaller runtime-only `backend/requirements.txt`; install
+`backend/requirements-dev.txt` as above to run the development checks.
+The API also serves the built SPA if `frontend/dist` exists.
+
+### Quality gates and dependency locks
+
+`make check` runs the lock consistency check, Ruff, mypy, backend tests with an
+80% coverage floor, frontend tests, and the frontend build. CI runs the backend
+checks on Python 3.11 and 3.12 and also builds a wheel from the source archive,
+installs it separately, and smoke-tests its migrations, prompts, API, and CLI.
+
+`backend/pyproject.toml` declares dependencies; `backend/uv.lock` records the
+cross-platform resolution. The two `requirements*.txt` files are generated,
+version-pinned pip exports with package hashes, not independent manifests. After
+changing dependencies, use `make lock`
+(or the following commands on Windows, after installing the dev requirements):
 
 ```bash
 cd backend
-ruff check . && ruff format --check .
-mypy atos
-pytest --cov=atos
-cd ../frontend && npm run build
+uv lock
+uv export --locked --no-header --no-emit-project -o requirements.txt
+uv export --locked --no-header --no-emit-project --extra dev -o requirements-dev.txt
 ```
+
+Review and commit the lockfile and both exports together. Use `make check-lock`
+to detect drift without network access.
 
 ## CLI
 

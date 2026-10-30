@@ -24,6 +24,10 @@ def _migration_files() -> list[tuple[int, Path]]:
 
 def migrate(db_path: Path | str) -> int:
     """Apply all pending numbered migrations in order. Returns the newest version."""
+    scripts = _migration_files()
+    if not scripts:
+        raise RuntimeError(f"No database migration scripts found in {MIGRATIONS_DIR}")
+
     db_path = Path(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -39,7 +43,7 @@ def migrate(db_path: Path | str) -> int:
         applied = {row[0] for row in conn.execute("SELECT version FROM schema_version")}
 
         latest = 0
-        for version, script in _migration_files():
+        for version, script in scripts:
             latest = max(latest, version)
             if version in applied:
                 continue

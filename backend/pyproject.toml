@@ -1,12 +1,13 @@
 [build-system]
-requires = ["setuptools>=68"]
+# Pin the isolated build backend as well as application dependencies.
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "atos"
 version = "0.1.0"
 description = "ATOS — Algorithmic Trading Operating System"
-readme = "../README.md"
+readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "fastapi>=0.111,<1",
@@ -22,6 +23,8 @@ dev = [
     "ruff>=0.6",
     "mypy>=1.10",
     "pyyaml>=6.0",
+    "build>=1.2,<2",
+    "uv==0.13.6",
 ]
 # Not imported by application code yet. Move a package here only when an
 # ingestion/cointegration implementation actually depends on it.
@@ -37,6 +40,11 @@ atos = "atos.cli:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["atos*"]
+
+[tool.setuptools.package-data]
+"atos.db" = ["migrations/*.sql"]
+"atos.ai.prompts" = ["prompts/library/*.md"]
+"atos.strat.statarb.pairs" = ["manifest.yaml", "docs/*.md"]
 
 [tool.ruff]
 line-length = 100

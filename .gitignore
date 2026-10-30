@@ -10,4 +10,9 @@ data/*.sqlite
 data/historical/
 .env
 .pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
 *.egg-info/
+build/
+dist/

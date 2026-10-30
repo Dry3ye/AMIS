@@ -6,11 +6,12 @@ echo [1/5] Creating Python venv...
 python -m venv .venv || goto :error
 
 echo [2/5] Installing backend dependencies...
-call .venv\Scripts\pip install -r backend\requirements.txt -e backend || goto :error
+call .venv\Scripts\pip install -r backend\requirements.txt || goto :error
+call .venv\Scripts\pip install --no-deps -e backend || goto :error
 
 echo [3/5] Installing frontend dependencies...
 cd frontend
-call npm install || goto :error
+call npm ci || goto :error
 
 echo [4/5] Building frontend...
 call npm run build || goto :error
