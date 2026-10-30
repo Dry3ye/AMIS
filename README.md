@@ -83,6 +83,40 @@ That script installs the smaller runtime-only `backend/requirements.txt`; instal
 `backend/requirements-dev.txt` as above to run the development checks.
 The API also serves the built SPA if `frontend/dist` exists.
 
+### Configuration
+
+For a source checkout, optionally copy `.env.example` to `.env` at the repository
+root. Environment variables override `.env`; explicit `Settings` constructor
+arguments take precedence over both. The API caches settings at startup, so
+restart it after changing configuration. Empty environment values are ignored.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ATOS_DATA_DIR` | `<repo>/data` | Data and API-managed prompt directory |
+| `ATOS_DB_PATH` | `<data directory>/atos.db` | SQLite path; overrides `ATOS_DATA_DIR` for the database |
+| `ATOS_LM_BASE_URL` | `http://localhost:1234/v1` | LM Studio API URL; no embedded credentials, query, or fragment |
+| `ATOS_LM_MODEL` | `local-model` | Exact loaded model ID reported by LM Studio's `/models` |
+| `ATOS_LM_TIMEOUT` | `60` seconds | LM completion request timeout (0.1–600) |
+| `ATOS_LM_HEALTH_TIMEOUT` | `0.5` seconds | Per-operation LM readiness probe timeout (0.1–5) |
+
+For Python callers, database precedence is explicit `db_file` > `ATOS_DB_PATH` >
+`data_dir/atos.db`. Paths expand `~`; relative paths resolve from the **process
+working directory**. An installed wheel defaults to `~/.atos/data` instead of
+writing inside the Python installation and does not auto-load the repository
+`.env`; set environment variables explicitly for that case. The API's AI dependency stores prompts under
+`ATOS_DATA_DIR/prompts`, seeds defaults without overwriting existing files, and
+uses the configured database for RAG. This differs from the old package-local AI
+storage; existing research is not moved or merged automatically. Library callers
+can pass `prompts_root` and `rag_db` explicitly to `create_atos_ai`; its legacy
+storage defaults are unchanged.
+Callers own the assistant's LM client and should call `assistant.lm.close()`
+(or `await assistant.lm.aclose()` after async use) when finished.
+If you use a custom data directory inside the checkout, add it to your own
+Git ignore rules to avoid committing databases or research prompts.
+
+The application has no authentication. Keep the API bound to loopback unless
+it is protected by an appropriate access layer.
+
 ### Quality gates and dependency locks
 
 `make check` runs the lock consistency check, Ruff, mypy, backend tests with an
@@ -120,7 +154,7 @@ atos dataset register --dataset-id ds.1 --symbol XAUUSD --timeframe 1h --source 
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/v1/health` | Liveness + database path |
+| `GET` | `/api/v1/health` | Core database/migration readiness and optional LM Studio status |
 | `GET` | `/api/v1/strategies` | Registered strategies and defaults |
 | `POST` | `/api/v1/backtest` | Run a persisted backtest → `201` + `run_id` |
 | `GET` | `/api/v1/runs` | Run history |
@@ -128,8 +162,24 @@ atos dataset register --dataset-id ds.1 --symbol XAUUSD --timeframe 1h --source 
 | `GET` | `/api/v1/datasets` · `POST` | Dataset registry (`409` on duplicate) |
 | `GET` | `/api/v1/journal/{run,recent,search,hypothesis}` | Journal projections |
 
-Errors use `application/problem+json` (`type`, `title`, `status`, `detail`, `instance`).
-Interactive docs: `/docs`.
+Most errors use `application/problem+json` (`type`, `title`, `status`, `detail`,
+`instance`). Health returns its readiness JSON with `200` when the core database
+and migrations are ready, or `503` when the database is unavailable/locked or
+its schema is pending, incompatible, or incomplete. The check inspects file
+permissions, opens an existing database, and briefly acquires and rolls back a
+write lock; it does not create a database, apply migrations, or perform a full
+integrity/disk-space check. An active writer may cause a transient `503`.
+The API applies migrations separately at startup; it refuses to start if the
+database has unknown, duplicate, or out-of-order migration versions, rather
+than applying older migrations to a potentially newer or inconsistent database.
+
+LM Studio is **optional** for core readiness: its independent status can be
+`ready`, `unavailable`, `no_models`, `model_not_loaded`, or `invalid_response`.
+The probe only lists models; it does not perform inference. It requests an
+identity-encoded response and limits it to 1 MiB. Invalid configuration is
+rejected at startup even when LM Studio is not in use. The legacy
+`/api/health` alias uses the same checks and is deprecated. Interactive docs:
+`/docs`.
 
 ## Key principles (ATOS Constitution)
 

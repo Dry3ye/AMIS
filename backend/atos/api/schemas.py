@@ -112,11 +112,37 @@ class DatasetResponse(BaseModel):
     registered_at: datetime
 
 
+class DatabaseHealthResponse(BaseModel):
+    status: Literal["ready", "unavailable"]
+
+
+class MigrationHealthResponse(BaseModel):
+    status: Literal["ready", "pending", "incompatible", "incomplete", "unavailable"]
+    expected: list[int] = Field(default_factory=list)
+    applied: list[int] = Field(default_factory=list)
+    pending: list[int] = Field(default_factory=list)
+    unexpected: list[int] = Field(default_factory=list)
+    missing_tables: list[str] = Field(default_factory=list)
+
+
+class LMStudioHealthResponse(BaseModel):
+    status: Literal["ready", "unavailable", "no_models", "model_not_loaded", "invalid_response"]
+    model: str
+    required: bool = False
+
+
+class HealthChecks(BaseModel):
+    database: DatabaseHealthResponse
+    migrations: MigrationHealthResponse
+    lm_studio: LMStudioHealthResponse
+
+
 class HealthResponse(BaseModel):
-    status: str
+    status: Literal["ok", "unavailable"]
     service: str
     version: str
     database: str
+    checks: HealthChecks
 
 
 class JournalEntryType(str, Enum):

@@ -7,15 +7,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from atos import __version__
 from atos.api import journal_router
 from atos.api import router as api_router
-from atos.api.deps import get_settings
+from atos.api.deps import SettingsDep, get_settings
 from atos.api.errors import install_error_handlers
+from atos.api.routes import health as canonical_health
 from atos.api.schemas import HealthResponse
 from atos.db.migrate import migrate
 
@@ -45,16 +46,11 @@ app.include_router(api_router)
 app.include_router(journal_router)
 
 
-@app.get("/api/health", response_model=HealthResponse, include_in_schema=False)
-def health() -> HealthResponse:
-    """Legacy alias kept for the shipped UI; /api/v1/health is canonical."""
-    settings = get_settings()
-    return HealthResponse(
-        status="ok",
-        service="atos",
-        version=__version__,
-        database=str(settings.db_path),
-    )
+@app.get("/api/health", response_model=HealthResponse, include_in_schema=False, deprecated=True)
+def legacy_health(response: Response, settings: SettingsDep) -> HealthResponse:
+    """Compatibility alias; both endpoints use the same readiness checks."""
+    response.headers["Deprecation"] = "true"
+    return canonical_health(response, settings)
 
 
 if FRONTEND_DIST.is_dir():

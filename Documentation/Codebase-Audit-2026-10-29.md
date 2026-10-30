@@ -1131,3 +1131,52 @@ structured/request-ID logging, actual readiness reporting, and any justified
 connection pooling. GitHub CI passed on Python 3.11 and 3.12 on Linux, as did
 the frontend job; Windows has not been verified. The local test suite currently
 emits a Starlette `httpx` TestClient deprecation warning.
+
+---
+
+# APPENDIX E — PHASE B CONFIGURATION AND READINESS INCREMENT (2026-10-30)
+
+This is another **increment**, not completion of Phase B or a claim that the
+system is ready for live trading.
+
+- B7: configuration is now a validated, frozen `pydantic-settings` snapshot.
+  Constructor values override environment values, which override an optional
+  repository-root `.env`. Database precedence is explicit `db_file`, then
+  `ATOS_DB_PATH`, then `ATOS_DATA_DIR/atos.db`. LM Studio's URL, model and
+  request/health timeouts are configurable. The API's AI dependency uses these
+  settings and the configured storage. Default prompt seeding uses exclusive
+  creation so even a malformed existing user file is not overwritten. The public
+  AI factory honors the LM settings when no
+  explicit LM config is supplied, but retains its legacy storage defaults for
+  compatibility. An installed wheel defaults to `~/.atos/data`, not a directory
+  inside the Python installation.
+- B10: `/api/v1/health` checks an existing database, migration versions and
+  required table names, and separately probes the optional LM model list. Core
+  failures return `503` readiness JSON; LM Studio being offline or the model not
+  being loaded does not block backtests. The old `/api/health` route remains as
+  a deprecated compatibility alias rather than being deleted. The UI now renders
+  failure states instead of remaining on `Loading...`.
+- The readiness probe checks permissions and briefly obtains and rolls back a
+  SQLite write lock; it does **not** create a database, run migrations, or
+  change application data. SQLite may create transient sidecar files, and
+  active writers may cause a transient `503`. These checks do not guarantee a
+  future write, complete schema correctness, full integrity, free disk space or
+  successful model inference. The LM check uses per-operation timeouts, a
+  streaming deadline and a 1 MiB response cap.
+- Migration discovery rejects duplicate script versions and sorts numerically.
+  The migration runner refuses invalid, duplicate, unknown or out-of-order
+  applied histories instead of applying older scripts to a potentially newer or
+  inconsistent database. The API still applies migrations at startup, so these
+  cases fail startup before readiness can be served.
+- Tests isolate developer environment settings and real LM services. Local
+  `make check` passed with 175 backend tests and 89.00% coverage, eight frontend
+  tests, Ruff, mypy, dependency-lock verification and the frontend build. A
+  wheel built from the sdist passed the isolated installed-package smoke test;
+  npm audit and runtime pip-audit found no known vulnerabilities at that time.
+  The Starlette TestClient deprecation warning remains. Windows has not been
+  independently verified for this increment.
+
+Phase B still includes structured/request-ID logging and evaluating justified
+connection reuse. The API remains unauthenticated and research-only; live MT5
+execution, real market-data ingestion, authentication, and WebSocket streaming
+are not implemented.

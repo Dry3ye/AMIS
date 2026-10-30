@@ -37,13 +37,21 @@ function Nav() {
 
 function Overview() {
   const [health, setHealth] = useState<any>(null);
+  const [error, setError] = useState("");
   useEffect(() => {
-    fetch(`${API_BASE}/health`).then((r) => r.json()).then(setHealth);
+    const controller = new AbortController();
+    fetch(`${API_BASE}/health`, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((data) => { if (!controller.signal.aborted) setHealth(data); })
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Could not load system health. Check the backend and try again.");
+      });
+    return () => controller.abort();
   }, []);
   return (
     <div style={{ padding: "1rem" }}>
       <h2>System Overview</h2>
-      <pre>{health ? JSON.stringify(health, null, 2) : "Loading..."}</pre>
+      {error ? <p role="alert">{error}</p> : <pre>{health ? JSON.stringify(health, null, 2) : "Loading..."}</pre>}
     </div>
   );
 }
@@ -303,7 +311,7 @@ function Settings() {
       <ul>
         <li>Backend: FastAPI on port 8000</li>
         <li>Frontend: Vite + React on port 5173 (dev)</li>
-        <li>Database: SQLite (data/atos.db)</li>
+        <li>Database: SQLite (configured on the server)</li>
         <li>MT5 Adapter: stub (configure in runtime/live)</li>
       </ul>
     </div>

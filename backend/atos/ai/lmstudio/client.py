@@ -344,6 +344,16 @@ def create_atos_ai(
     from atos.ai.prompts.library import create_default_library
     from atos.ai.rag.index import create_research_rag
 
+    if lm_config is None:
+        from atos.config import current_settings
+
+        settings = current_settings()
+        lm_config = LMStudioConfig(
+            base_url=str(settings.lm_base_url),
+            model=settings.lm_model,
+            timeout=settings.lm_timeout,
+        )
+
     prompts = create_default_library(prompts_root)
     rag = create_research_rag(rag_db)
     lm = LMStudioClient(lm_config)

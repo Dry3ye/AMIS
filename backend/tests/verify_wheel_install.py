@@ -13,10 +13,12 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import atos
 from atos.ai.prompts.library import PromptLibrary
 from atos.db.migrate import MIGRATIONS_DIR
+from atos.services.health import LMStudioHealth
 from fastapi.testclient import TestClient
 
 
@@ -41,7 +43,22 @@ def main() -> None:
 
     with TemporaryDirectory(prefix="atos-wheel-smoke-") as temp:
         db_path = Path(temp) / "atos.db"
-        env = {**os.environ, "ATOS_DB_PATH": str(db_path)}
+        # Never inherit a real user's configuration in the distribution smoke test.
+        env = {
+            key: value for key, value in os.environ.items() if not key.upper().startswith("ATOS_")
+        }
+        home = Path(temp) / "home"
+        default_env = {**env, "HOME": str(home), "USERPROFILE": str(home)}
+        default_path = subprocess.run(
+            [sys.executable, "-c", "from atos.config import Settings; print(Settings().data_dir)"],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=default_env,
+            cwd=temp,
+        )
+        assert Path(default_path.stdout.strip()) == home / ".atos" / "data"
+        env["ATOS_DB_PATH"] = str(db_path)
         result = subprocess.run(
             [sys.executable, "-m", "atos.cli", "db", "init", "--db-path", str(db_path)],
             check=True,
@@ -57,18 +74,43 @@ def main() -> None:
                 expected_version
             )
 
+        for name in list(os.environ):
+            if name.upper().startswith("ATOS_"):
+                del os.environ[name]
         os.environ["ATOS_DB_PATH"] = str(db_path)
+        os.environ["ATOS_DATA_DIR"] = str(Path(temp) / "data")
         # Import after setting the database override; lifespan must use the isolated DB.
+        from atos.api.deps import get_atos_ai
         from atos.main import app
 
-        with TestClient(app) as client:
+        with (
+            patch(
+                "atos.services.health.check_lm_studio",
+                side_effect=lambda settings: LMStudioHealth("unavailable", settings.lm_model),
+            ),
+            TestClient(app) as client,
+        ):
             health = client.get("/api/v1/health")
             assert health.status_code == 200
             assert health.json()["database"] == str(db_path)
+            assert health.json()["checks"]["migrations"]["status"] == "ready"
             backtest = client.post("/api/v1/backtest", json={"n_flat": 180})
             assert backtest.status_code == 201, backtest.text
             run_id = backtest.json()["run_id"]
             assert client.get(f"/api/v1/runs/{run_id}").status_code == 200
+
+            prompts = Path(temp) / "data" / "prompts"
+            prompts.mkdir(parents=True)
+            existing = prompts / "trade_review.v1.md"
+            existing.write_text("preserve user content", encoding="utf-8")
+            assistant = get_atos_ai()
+            try:
+                assert assistant.prompts.root == prompts
+                assert assistant.rag.index.db_path == db_path
+                assert existing.read_text(encoding="utf-8") == "preserve user content"
+                assert assistant.prompts.get("hypothesis_critique") is not None
+            finally:
+                assistant.lm.close()
 
     print(f"Installed wheel smoke test passed: {installed}")
 
