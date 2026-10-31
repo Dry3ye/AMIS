@@ -22,6 +22,8 @@ trap 'exit 0' INT TERM
 # This exact path is container-private; never bind-mount a user's Wine prefix.
 rm -rf /home/atos/isolated-wine
 mkdir -m 0700 /home/atos/isolated-wine
+# A stopped/restarted container may retain the old private-display lock.
+rm -f /tmp/.X11-unix/X99 /tmp/.X99-lock
 Xvfb "$DISPLAY" -screen 0 1280x720x16 -nolisten tcp >/dev/null 2>&1 &
 xvfb_pid=$!
 i=0

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 NonNegative = Annotated[float, Field(ge=0, allow_inf_nan=False)]
@@ -48,6 +48,23 @@ class DemoAccount(GatewayModel):
     terminal_trading_allowed: Literal[False]
     external_api_trading_disabled: Literal[True]
     dll_import_allowed: Literal[False]
+
+    @field_validator(
+        "account_trading_allowed", "terminal_trading_allowed", "dll_import_allowed", mode="before"
+    )
+    @classmethod
+    def disabled_flags_are_boolean_false(cls, value: object) -> object:
+        # Pydantic Literals otherwise coerce JSON 0 to False, even in strict mode.
+        if value is not False:
+            raise ValueError("Trading and DLL flags must be false")
+        return value
+
+    @field_validator("external_api_trading_disabled", mode="before")
+    @classmethod
+    def external_api_flag_is_boolean_true(cls, value: object) -> object:
+        if value is not True:
+            raise ValueError("External Python trading must be disabled")
+        return value
 
 
 class DemoQuote(GatewayModel):

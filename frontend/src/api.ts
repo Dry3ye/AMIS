@@ -54,14 +54,18 @@ export class InvalidDemoSnapshot extends Error {}
 /** Defense in depth: never render account data from an unverified response. */
 export async function requestMt5Demo(signal: AbortSignal): Promise<Mt5DemoSnapshot> {
   const data = await requestJson<unknown>("/mt5-demo/snapshot", { signal, cache: "no-store" });
-  if (!object(data) || !["connected", "blocked", "unavailable", "not_configured"].includes(String(data.status))
+  if (!object(data) || typeof data.status !== "string"
+    || !["connected", "blocked", "unavailable", "not_configured"].includes(data.status)
     || typeof data.reason !== "string" || !nullableString(data.captured_at)
     || !Array.isArray(data.quotes) || data.quotes.length > 12
     || !Array.isArray(data.positions) || data.positions.length > 100) {
     throw new InvalidDemoSnapshot("Invalid demo snapshot");
   }
   if (data.status !== "connected") {
-    if (data.account !== null || data.captured_at !== null || data.quotes.length || data.positions.length) throw new InvalidDemoSnapshot("Unverified demo snapshot");
+    if (data.reason === "ready" || (data.status === "not_configured" && data.reason !== "not_configured")
+      || data.account !== null || data.captured_at !== null || data.quotes.length || data.positions.length) {
+      throw new InvalidDemoSnapshot("Unverified demo snapshot");
+    }
   } else {
     const account = data.account;
     if (data.reason !== "ready" || typeof data.captured_at !== "string" || !object(account) || account.mode !== "demo"

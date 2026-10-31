@@ -121,6 +121,8 @@ def test_transport_errors_auth_errors_and_unexpected_status_do_not_leak_details(
         "terminal_enabled",
         "api_enabled",
         "dll_enabled",
+        "numeric_false",
+        "numeric_true",
         "blocked_with_data",
         "missing_account",
         "extra_private_field",
@@ -144,6 +146,10 @@ def test_proxy_rejects_bad_or_unverified_payloads(tmp_path: Path, mutation: str)
         payload["account"]["external_api_trading_disabled"] = False
     elif mutation == "dll_enabled":
         payload["account"]["dll_import_allowed"] = True
+    elif mutation == "numeric_false":
+        payload["account"]["account_trading_allowed"] = 0
+    elif mutation == "numeric_true":
+        payload["account"]["external_api_trading_disabled"] = 1
     elif mutation == "blocked_with_data":
         payload["status"] = "blocked"
         payload["reason"] = "account_not_demo"

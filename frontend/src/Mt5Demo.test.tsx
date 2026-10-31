@@ -65,6 +65,14 @@ describe("optional MT5 demo monitor (simulated responses)", () => {
     expect(screen.queryByText("1.08430")).toBeNull();
   });
 
+  it("preserves available precision when the terminal does not report symbol digits", async () => {
+    fetchMock.mockResolvedValue(response({
+      ...snapshot, quotes: [{ ...snapshot.quotes[0], bid: 1.08430234, ask: 1.08440234, digits: null }],
+    }));
+    render(<App />);
+    expect(await screen.findByText("1.08430234")).not.toBeNull();
+  });
+
   it("hides old data while refreshing and reports a failed demo check", async () => {
     let resolveNext!: (value: unknown) => void;
     fetchMock.mockResolvedValueOnce(response(snapshot)).mockImplementationOnce(() => new Promise((resolve) => { resolveNext = resolve; }));

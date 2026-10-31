@@ -65,8 +65,10 @@ function useDemoSnapshot() {
 
 function price(value: number | null, digits: number | null): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  const precision = digits != null && digits >= 0 && digits <= 8 ? digits : 5;
-  return new Intl.NumberFormat("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision }).format(value);
+  if (digits == null || digits < 0 || digits > 8) {
+    return new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 }).format(value);
+  }
+  return new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
 
 export function Mt5Demo() {

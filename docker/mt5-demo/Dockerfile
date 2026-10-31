@@ -12,7 +12,8 @@ RUN apt-get update \
        ca-certificates curl procps util-linux wine wine64 xvfb xauth \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 atos \
-    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin atos
+    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin atos \
+    && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 
 # Pin and verify the official embeddable Windows Python archive. The MetaTrader5
 # package is Windows-only; Linux Python cannot talk to the Wine terminal.
