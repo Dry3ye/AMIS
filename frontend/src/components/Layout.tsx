@@ -1,6 +1,6 @@
 import {
   Activity, BookOpenText, Database, FlaskConical, History, LayoutDashboard,
-  Layers3, Settings2, ShieldCheck,
+  Layers3, Radio, Settings2, ShieldCheck,
 } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
@@ -11,6 +11,7 @@ const navigation = [
   { to: "/strategies", label: "Strategies", icon: Layers3 },
   { to: "/datasets", label: "Datasets", icon: Database },
   { to: "/journal", label: "Journal", icon: BookOpenText },
+  { to: "/mt5-demo", label: "MT5 Demo", icon: Radio },
 ];
 
 export function Layout() {
@@ -48,7 +49,7 @@ export function Layout() {
           </NavLink>
           <div className="mode-card">
             <div className="mode-card-title"><ShieldCheck size={16} aria-hidden="true" /><span>Research mode</span></div>
-            <p>Simulated backtests only. Live execution is unavailable.</p>
+            <p>Simulated backtests and an optional read-only demo monitor. Live execution is unavailable.</p>
             <div className="mode-footer"><span className="status-dot" /> LOCAL-FIRST SYSTEM</div>
           </div>
           <div className="sidebar-footer"><span>ATOS / TERMINAL</span><span>●</span></div>
@@ -60,7 +61,7 @@ export function Layout() {
           <div className="breadcrumb"><span>WORKSPACE</span><span className="crumb-divider">/</span><strong>{page}</strong></div>
           <div className="topbar-right">
             <span className="topbar-meta">ALGORITHMIC RESEARCH SYSTEM</span>
-            <span className="research-badge"><span className="status-dot" /> RESEARCH ONLY</span>
+            <span className="research-badge"><span className="status-dot" /> NO LIVE EXECUTION</span>
           </div>
         </header>
         <div className="page-content"><Outlet /></div>

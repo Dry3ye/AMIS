@@ -4,8 +4,9 @@ A local-first, deterministic trading platform: an event-sourced kernel, a hypoth
 research protocol, and an AI research assistant that never places orders.
 
 > **Status: v0.1 — research platform, not a live trading system.**
-> The deterministic kernel is implemented and tested. Market-data ingestion and live venue
-> execution are not. See [What works today](#what-works-today).
+> The deterministic kernel is implemented and tested. A separate, experimental MT5 demo
+> monitor is read-only and has not yet been validated against XM. General market-data
+> ingestion and live venue execution are not implemented. See [What works today](#what-works-today).
 
 ---
 
@@ -52,7 +53,8 @@ AMIS/
 | CLI (`atos db/dataset/run/backtest`) | ✅ implemented |
 | AI research assistant (LM Studio, prompt library, RAG) | ✅ implemented, needs a local model |
 | Web UI (overview, backtest, runs, journal, datasets) | ✅ implemented |
-| Market-data ingestion (`data/`) | ❌ not implemented — only synthetic bars |
+| Optional MT5 demo monitor | ⚠️ read-only prototype; simulated tests only, XM connection not yet validated |
+| Market-data ingestion (`data/`) | ❌ not implemented — backtests use synthetic bars |
 | Live MT5 execution | ⚠️ adapter contract + rejection stub only |
 | Authentication | ❌ absent — loopback-only by design (ADR-007) |
 | WebSocket run streaming | ❌ removed (was dead code); poll `/api/v1/runs/{id}` |
@@ -100,6 +102,19 @@ so inspecting very large runs can transfer a large response. Dataset registratio
 stores metadata only. The UI and API do not provide authentication or live
 trading; keep them on loopback unless protected by an appropriate access layer.
 
+### Optional MT5 demo monitor
+
+An experimental, isolated Docker/Wine terminal and private gateway can show a
+**demo-only, read-only** MT5 snapshot of prices and positions. It has no order
+endpoint and does not enable the existing MT5 execution adapter. Only simulated
+MT5 objects have been used in local tests; the XM installation and connection
+still require validation on a Docker-capable host. Use a dedicated XM demo
+account with an **investor password**, never a live account or trading password.
+The UI and API remain unauthenticated even when the gateway is enabled.
+
+Read the [MT5 demo prototype guide](Documentation/MT5-Demo-Prototype.md) for
+safety limitations, secret handling, setup, and troubleshooting before use.
+
 ### Configuration
 
 For a source checkout, optionally copy `.env.example` to `.env` at the repository
@@ -116,6 +131,8 @@ restart it after changing configuration. Empty environment values are ignored.
 | `ATOS_LM_MODEL` | `local-model` | Exact loaded model ID reported by LM Studio's `/models` |
 | `ATOS_LM_TIMEOUT` | `60` seconds | LM completion request timeout (0.1–600) |
 | `ATOS_LM_HEALTH_TIMEOUT` | `0.5` seconds | Per-operation LM readiness probe timeout (0.1–5) |
+| `ATOS_MT5_DEMO_GATEWAY_URL` | unset | Optional private gateway HTTP origin; only `127.0.0.1` is allowed |
+| `ATOS_MT5_DEMO_GATEWAY_TOKEN_FILE` | unset | Path to the local gateway token file, never the token itself |
 
 For Python callers, database precedence is explicit `db_file` > `ATOS_DB_PATH` >
 `data_dir/atos.db`. Paths expand `~`; relative paths resolve from the **process

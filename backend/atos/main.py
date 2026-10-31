@@ -16,6 +16,7 @@ from atos.api import journal_router
 from atos.api import router as api_router
 from atos.api.deps import SettingsDep, get_settings
 from atos.api.errors import install_error_handlers
+from atos.api.mt5_demo_routes import router as mt5_demo_router
 from atos.api.request_context import AtosApplication
 from atos.api.routes import health as canonical_health
 from atos.api.schemas import HealthResponse
@@ -54,6 +55,7 @@ app = AtosApplication(
 install_error_handlers(app)
 app.include_router(api_router)
 app.include_router(journal_router)
+app.include_router(mt5_demo_router)
 
 
 @app.get("/api/health", response_model=HealthResponse, include_in_schema=False, deprecated=True)

@@ -1,0 +1,50 @@
+# Experimental: local monitoring only, with a fresh isolated terminal.
+services:
+  mt5-demo:
+    build:
+      context: ../..
+      dockerfile: docker/mt5-demo/Dockerfile
+    platform: linux/amd64
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Required only by the brief root secret-staging step. setpriv drops these
+    # when switching to the unprivileged atos user before running Wine.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+    pids_limit: 512
+    environment:
+      ATOS_MT5_SYMBOLS: ${ATOS_MT5_SYMBOLS:-EURUSD,GBPUSD,USDJPY,XAUUSD}
+    ports:
+      - "127.0.0.1:${ATOS_MT5_PORT:-8766}:8766"
+    volumes:
+      - type: bind
+        source: ${ATOS_MT5_INSTALLER:?Set ATOS_MT5_INSTALLER to the official XM MT5 installer}
+        target: /installer/mt5setup.exe
+        read_only: true
+    tmpfs:
+      - /run/atos:rw,noexec,nosuid,size=2m,mode=0700
+    secrets:
+      - demo_login
+      - demo_server
+      - investor_password
+      - gateway_token
+    stop_grace_period: 15s
+
+# File-backed Compose secrets are plaintext files on the host, not a vault.
+# Compose does not apply uid/gid/mode to file-backed secrets: the entrypoint
+# copies them into the container's private tmpfs and drops privileges instead.
+secrets:
+  demo_login:
+    file: ${ATOS_MT5_SECRET_DIR:?Set ATOS_MT5_SECRET_DIR}/demo_login
+  demo_server:
+    file: ${ATOS_MT5_SECRET_DIR:?Set ATOS_MT5_SECRET_DIR}/demo_server
+  investor_password:
+    file: ${ATOS_MT5_SECRET_DIR:?Set ATOS_MT5_SECRET_DIR}/investor_password
+  gateway_token:
+    file: ${ATOS_MT5_SECRET_DIR:?Set ATOS_MT5_SECRET_DIR}/gateway_token

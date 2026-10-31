@@ -68,8 +68,17 @@ class Settings(LoggingSettings):
     lm_model: str = Field(default="local-model", min_length=1, max_length=256)
     lm_timeout: float = Field(default=60.0, ge=0.1, le=600.0, allow_inf_nan=False)
     lm_health_timeout: float = Field(default=0.5, ge=0.1, le=5.0, allow_inf_nan=False)
+    mt5_demo_gateway_url: AnyHttpUrl | None = None
+    mt5_demo_gateway_token_file: Path | None = None
 
-    @field_validator("repo_root", "data_dir", "db_file", "db_path_override", mode="before")
+    @field_validator(
+        "repo_root",
+        "data_dir",
+        "db_file",
+        "db_path_override",
+        "mt5_demo_gateway_token_file",
+        mode="before",
+    )
     @classmethod
     def expand_path(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
@@ -88,6 +97,23 @@ class Settings(LoggingSettings):
             raise ValueError("LM Studio URL must not contain credentials")
         if value.query is not None or value.fragment is not None:
             raise ValueError("LM Studio URL must not contain a query or fragment")
+        return value
+
+    @field_validator("mt5_demo_gateway_url")
+    @classmethod
+    def validate_mt5_demo_gateway_url(cls, value: AnyHttpUrl | None) -> AnyHttpUrl | None:
+        # The unauthenticated ATOS API may proxy only to its private local
+        # bridge, never to an arbitrary URL supplied in configuration.
+        if value is not None and (
+            value.scheme != "http"
+            or value.host != "127.0.0.1"
+            or value.username is not None
+            or value.password is not None
+            or value.path not in (None, "", "/")
+            or value.query is not None
+            or value.fragment is not None
+        ):
+            raise ValueError("MT5 demo gateway URL must be an HTTP 127.0.0.1 origin")
         return value
 
     @field_validator("lm_model")

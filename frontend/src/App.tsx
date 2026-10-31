@@ -7,6 +7,7 @@ import { Strategies } from "./pages/Strategies";
 import { Datasets } from "./pages/Datasets";
 import { Journal } from "./pages/Journal";
 import { Settings } from "./pages/Settings";
+import { Mt5Demo } from "./pages/Mt5Demo";
 import { NotFound } from "./pages/NotFound";
 import "./styles.css";
 
@@ -21,6 +22,7 @@ export default function App() {
           <Route path="/strategies" element={<Strategies />} />
           <Route path="/datasets" element={<Datasets />} />
           <Route path="/journal" element={<Journal />} />
+          <Route path="/mt5-demo" element={<Mt5Demo />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<NotFound />} />
         </Route>

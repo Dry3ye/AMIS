@@ -1,4 +1,4 @@
-import type { Health } from "./types";
+import type { Health, Mt5DemoSnapshot } from "./types";
 
 export const API_BASE = "/api/v1";
 
@@ -40,4 +40,45 @@ export async function requestHealth(signal: AbortSignal): Promise<Health> {
     throw new Error("Invalid health response");
   }
   return report as Health;
+}
+
+function object(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function finite(value: unknown): value is number { return typeof value === "number" && Number.isFinite(value); }
+function nullableString(value: unknown): boolean { return value === null || typeof value === "string"; }
+function nullableNumber(value: unknown): boolean { return value === null || finite(value); }
+
+export class InvalidDemoSnapshot extends Error {}
+
+/** Defense in depth: never render account data from an unverified response. */
+export async function requestMt5Demo(signal: AbortSignal): Promise<Mt5DemoSnapshot> {
+  const data = await requestJson<unknown>("/mt5-demo/snapshot", { signal, cache: "no-store" });
+  if (!object(data) || !["connected", "blocked", "unavailable", "not_configured"].includes(String(data.status))
+    || typeof data.reason !== "string" || !nullableString(data.captured_at)
+    || !Array.isArray(data.quotes) || data.quotes.length > 12
+    || !Array.isArray(data.positions) || data.positions.length > 100) {
+    throw new InvalidDemoSnapshot("Invalid demo snapshot");
+  }
+  if (data.status !== "connected") {
+    if (data.account !== null || data.captured_at !== null || data.quotes.length || data.positions.length) throw new InvalidDemoSnapshot("Unverified demo snapshot");
+  } else {
+    const account = data.account;
+    if (data.reason !== "ready" || typeof data.captured_at !== "string" || !object(account) || account.mode !== "demo"
+      || account.account_trading_allowed !== false || account.terminal_trading_allowed !== false
+      || account.external_api_trading_disabled !== true || account.dll_import_allowed !== false
+      || !nullableString(account.login_suffix) || typeof account.currency !== "string"
+      || !finite(account.balance) || !finite(account.equity) || !finite(account.profit)) {
+      throw new InvalidDemoSnapshot("Unverified demo snapshot");
+    }
+    if (!data.quotes.every((quote: unknown) => object(quote) && typeof quote.symbol === "string"
+      && nullableNumber(quote.bid) && nullableNumber(quote.ask) && nullableNumber(quote.digits) && nullableString(quote.time))
+      || !data.positions.every((position: unknown) => object(position) && typeof position.ticket === "string"
+        && typeof position.symbol === "string" && (position.side === "buy" || position.side === "sell")
+        && finite(position.volume) && finite(position.open_price) && finite(position.current_price)
+        && finite(position.profit) && nullableNumber(position.digits) && nullableString(position.opened_at))) {
+      throw new InvalidDemoSnapshot("Invalid demo snapshot");
+    }
+  }
+  return data as unknown as Mt5DemoSnapshot;
 }

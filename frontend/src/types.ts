@@ -74,3 +74,40 @@ export interface BacktestResult {
   fills: number;
   metrics: Record<string, number>;
 }
+
+/** Sanitized snapshot from the optional read-only demo gateway. */
+export interface Mt5DemoSnapshot {
+  status: "not_configured" | "unavailable" | "blocked" | "connected";
+  reason: string;
+  captured_at: string | null;
+  account: {
+    mode: "demo";
+    login_suffix: string | null;
+    currency: string;
+    balance: number;
+    equity: number;
+    profit: number;
+    account_trading_allowed: false;
+    terminal_trading_allowed: false;
+    external_api_trading_disabled: true;
+    dll_import_allowed: false;
+  } | null;
+  quotes: {
+    symbol: string;
+    bid: number | null;
+    ask: number | null;
+    digits: number | null;
+    time: string | null;
+  }[];
+  positions: {
+    ticket: string;
+    symbol: string;
+    side: "buy" | "sell";
+    volume: number;
+    open_price: number;
+    current_price: number;
+    profit: number;
+    digits: number | null;
+    opened_at: string | null;
+  }[];
+}

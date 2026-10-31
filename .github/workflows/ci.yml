@@ -91,3 +91,57 @@ jobs:
         run: npm test
       - name: Type check + build
         run: npm run build
+
+  mt5-demo-image:
+    name: demo gateway image (no broker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build experimental Wine gateway image
+        run: docker build -f docker/mt5-demo/Dockerfile -t atos-mt5-demo .
+      - name: Import Windows Python dependencies under Wine (no terminal or account)
+        run: |
+          docker run --rm --network none --user 10001:10001 \
+            --env HOME=/home/atos --env WINEPREFIX=/tmp/atos-ci-wine --env WINEDEBUG=-all \
+            --entrypoint /bin/sh atos-mt5-demo -c \
+            'xvfb-run -a wine /opt/winpython/python.exe -c "import MetaTrader5, numpy; print(MetaTrader5.__version__, numpy.__version__)"'
+      - name: Verify private secret staging and privilege drop with dummy files
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/atos-demo-ci"
+          mkdir -p "$dir/secrets"
+          chmod 700 "$dir/secrets"
+          for secret in demo_login demo_server investor_password gateway_token; do
+            printf 'dummy-only\n' > "$dir/secrets/$secret"
+            chmod 600 "$dir/secrets/$secret"
+          done
+          printf 'not a real installer\n' > "$dir/mt5setup.exe"
+          chmod 600 "$dir/mt5setup.exe"
+          cat > "$dir/run.sh" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          [ "$(id -u)" = 10001 ]
+          [ "$(awk '/CapEff/ { print $2 }' /proc/self/status)" = 0000000000000000 ]
+          for secret in demo_login demo_server investor_password gateway_token; do
+            [ -r "/run/atos/secrets/$secret" ]
+            [ "$(stat -c %a "/run/atos/secrets/$secret")" = 600 ]
+            [ "$(stat -c %u "/run/atos/secrets/$secret")" = 10001 ]
+          done
+          echo 'Dummy secrets staged privately; runtime privileges dropped.'
+          SCRIPT
+          chmod 755 "$dir/run.sh"
+          docker run --rm --network none --tmpfs /run/atos:rw,noexec,nosuid,size=2m,mode=0700 \
+            --security-opt no-new-privileges --cap-drop ALL \
+            --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID \
+            --mount "type=bind,src=$dir/secrets/demo_login,dst=/run/secrets/demo_login,readonly" \
+            --mount "type=bind,src=$dir/secrets/demo_server,dst=/run/secrets/demo_server,readonly" \
+            --mount "type=bind,src=$dir/secrets/investor_password,dst=/run/secrets/investor_password,readonly" \
+            --mount "type=bind,src=$dir/secrets/gateway_token,dst=/run/secrets/gateway_token,readonly" \
+            --mount "type=bind,src=$dir/mt5setup.exe,dst=/installer/mt5setup.exe,readonly" \
+            --mount "type=bind,src=$dir/run.sh,dst=/opt/atos/run.sh,readonly" atos-mt5-demo
+      - name: Validate Compose configuration
+        run: |
+          ATOS_MT5_SECRET_DIR="$RUNNER_TEMP/atos-demo-ci/secrets" \
+          ATOS_MT5_INSTALLER="$RUNNER_TEMP/atos-demo-ci/mt5setup.exe" \
+          docker compose -f docker/mt5-demo/compose.yaml config --quiet

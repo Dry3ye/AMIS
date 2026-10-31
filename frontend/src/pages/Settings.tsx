@@ -13,9 +13,9 @@ export function Settings() {
         <div className="brief-list"><div><span>API BASE</span><strong>{API_BASE}</strong></div><div><span>DATABASE</span><strong>SQLite</strong></div><div><span>RUN DATA</span><strong>GET <code>{"/api/v1/runs/{run_id}"}</code></strong></div><div><span>LIVE EXECUTION</span><strong>Not implemented</strong></div></div>
       </section>
       <section className="panel settings-panel"><PanelHeader eyebrow="SAFETY / 02" title="Research mode" action={<ShieldCheck size={18} className="subtle-icon" aria-hidden="true" />} />
-        <p className="panel-description">ATOS is a local-first research platform. It is not configured for live trading and does not provide authentication.</p>
+        <p className="panel-description">ATOS is a local-first research platform with an optional read-only MT5 demo monitor. It does not support live execution or provide user authentication.</p>
         <div className="settings-notice"><Database size={17} aria-hidden="true" /><span>Keep the API on loopback unless it is protected by an appropriate access layer.</span></div>
-        <Link className="panel-link settings-health-link" to="/">View system health →</Link>
+        <Link className="panel-link settings-health-link" to="/mt5-demo">View MT5 demo monitor →</Link>
       </section>
     </div>
   </>;
