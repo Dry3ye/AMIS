@@ -7,7 +7,16 @@ data/*.db
 data/*.db-wal
 data/*.db-shm
 data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
+data/*.sqlite3
+data/*.sqlite3-wal
+data/*.sqlite3-shm
 data/historical/
+data/prompts/
+backend/atos/ai/rag/research.db
+backend/atos/ai/rag/research.db-wal
+backend/atos/ai/rag/research.db-shm
 .env
 .pytest_cache/
 .coverage

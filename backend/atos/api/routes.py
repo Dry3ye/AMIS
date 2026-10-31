@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from atos import __version__
 from atos.api.deps import (
     DbPathDep,
+    SettingsDep,
     get_backtest_service,
     get_dataset_repository,
     get_run_repository,
@@ -18,6 +20,7 @@ from atos.api.schemas import (
     BacktestResponse,
     DatasetRegisterRequest,
     DatasetResponse,
+    HealthChecks,
     HealthResponse,
     RunDetail,
     RunListItem,
@@ -28,6 +31,7 @@ from atos.db.event_store import EventStore
 from atos.db.migrate import migrate
 from atos.db.repository import DatasetRepository, RunRepository
 from atos.services.backtest import BacktestService
+from atos.services.health import check_health
 from atos.strat.statarb.pairs import PairsConfig
 
 router = APIRouter(prefix="/api/v1", tags=["atos"])
@@ -37,15 +41,24 @@ DatasetRepoDep = Annotated[DatasetRepository, Depends(get_dataset_repository)]
 RunRepoDep = Annotated[RunRepository, Depends(get_run_repository)]
 
 
-@router.get("/health", response_model=HealthResponse, tags=["system"])
-def health(db_path: DbPathDep) -> HealthResponse:
-    """Liveness plus database readiness."""
-    migrate(db_path)
+@router.get(
+    "/health",
+    response_model=HealthResponse,
+    tags=["system"],
+    responses={503: {"model": HealthResponse, "description": "Core database is not ready"}},
+)
+def health(response: Response, settings: SettingsDep) -> HealthResponse:
+    """Report core readiness and optional LM Studio status without migrating."""
+    report = check_health(settings)
+    response.headers["Cache-Control"] = "no-store"
+    if not report.core_ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return HealthResponse(
-        status="ok",
+        status="ok" if report.core_ready else "unavailable",
         service="atos",
         version=__version__,
-        database=str(db_path),
+        database=str(settings.db_path),
+        checks=HealthChecks.model_validate(asdict(report)),
     )
 
 

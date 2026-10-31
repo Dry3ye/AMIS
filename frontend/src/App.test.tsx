@@ -24,9 +24,43 @@ describe("application routes", () => {
     render(<App />);
 
     expect(await screen.findByText(/"status": "ok"/)).not.toBeNull();
-    expect(fetchMock).toHaveBeenCalledWith("/api/v1/health");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/health",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     fireEvent.click(screen.getByRole("link", { name: "Backtest" }));
     expect(screen.getByRole("heading", { name: "Run Backtest" })).not.toBeNull();
+  });
+
+  it("shows an unavailable readiness response from the API", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      json: async () => ({ status: "unavailable", checks: { database: { status: "unavailable" } } }),
+    });
+    render(<App />);
+
+    expect(await screen.findByText(/"status": "unavailable"/)).not.toBeNull();
+  });
+
+  it("shows a useful error if the health request cannot reach the API", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    render(<App />);
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Could not load system health/);
+    expect(screen.queryByText("Loading...")).toBeNull();
+  });
+
+  it("cancels an in-flight health request when leaving the overview", () => {
+    let signal: AbortSignal | undefined;
+    fetchMock.mockImplementationOnce((_url: string, options: { signal: AbortSignal }) => {
+      signal = options.signal;
+      return new Promise(() => {});
+    });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("link", { name: "Backtest" }));
+    expect(signal?.aborted).toBe(true);
   });
 
   it("does not advertise the removed WebSocket endpoint", () => {

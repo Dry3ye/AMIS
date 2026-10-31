@@ -87,12 +87,12 @@ class PromptLibrary:
                 parameters=parameters,
             )
 
-    def register(self, template: PromptTemplate) -> None:
+    def register(self, template: PromptTemplate, *, overwrite: bool = True) -> None:
         """Register a template and persist to disk."""
+        self._save(template, overwrite=overwrite)
         self._templates[f"{template.name}.v{template.version}"] = template
-        self._save(template)
 
-    def _save(self, template: PromptTemplate) -> None:
+    def _save(self, template: PromptTemplate, *, overwrite: bool = True) -> None:
         header = [
             "---",
             f"name: {template.name}",
@@ -105,7 +105,8 @@ class PromptLibrary:
         ]
         content = "\n".join(header) + template.template
         file = self.root / f"{template.name}.v{template.version}.md"
-        file.write_text(content, encoding="utf-8")
+        with file.open("w" if overwrite else "x", encoding="utf-8") as stream:
+            stream.write(content)
 
     def get(self, name: str, version: int | None = None) -> PromptTemplate | None:
         """Get a template by name, optionally specific version."""
@@ -244,5 +245,10 @@ def create_default_library(root: Path | None = None) -> PromptLibrary:
     lib = PromptLibrary(root)
     for p in DEFAULT_PROMPTS:
         if lib.get(p.name, p.version) is None:
-            lib.register(p)
+            try:
+                # An unparseable or differently named user file may already
+                # occupy this path; never overwrite it while seeding defaults.
+                lib.register(p, overwrite=False)
+            except FileExistsError:
+                pass
     return lib

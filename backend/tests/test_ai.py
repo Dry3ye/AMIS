@@ -54,6 +54,23 @@ def test_prompt_library_defaults():
         }
 
 
+@pytest.mark.parametrize(
+    "existing",
+    ["personal unparseable notes", "---\nname: other\nversion: 1\n---\ncustom body"],
+)
+def test_default_prompt_seeding_never_overwrites_existing_user_files(
+    tmp_path: Path, existing: str
+) -> None:
+    root = tmp_path / "prompts"
+    root.mkdir()
+    conflict = root / "trade_review.v1.md"
+    conflict.write_text(existing, encoding="utf-8")
+    lib = create_default_library(root)
+    assert conflict.read_text(encoding="utf-8") == existing
+    assert lib.get("trade_review", 1) is None
+    assert lib.get("hypothesis_critique", 1) is not None
+
+
 def test_prompt_template_render():
     t = PromptTemplate(
         name="test",
@@ -80,6 +97,19 @@ def test_prompt_library_register_and_get(tmp_path):
     got_latest = lib.get("custom")
     assert got_latest is not None
     assert got_latest.version == 2
+
+
+def test_exclusive_prompt_registration_preserves_existing_template(tmp_path: Path) -> None:
+    lib = PromptLibrary(tmp_path / "prompts")
+    original = PromptTemplate(name="custom", version=1, template="original")
+    replacement = PromptTemplate(name="custom", version=1, template="replacement")
+    lib.register(original)
+    with pytest.raises(FileExistsError):
+        lib.register(replacement, overwrite=False)
+    assert lib.get("custom", 1) == original
+    loaded = PromptLibrary(lib.root).get("custom", 1)
+    assert loaded is not None
+    assert loaded.template == "original"
 
 
 def test_prompt_library_persistence():
