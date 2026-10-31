@@ -2,6 +2,10 @@
 # Always use a fresh, isolated Wine prefix; never attach a personal terminal.
 set -eu
 umask 077
+if [ "$(id -u)" -ne 10001 ]; then
+  echo "Wine must run as the unprivileged atos user." >&2
+  exit 1
+fi
 export HOME=/home/atos
 export USER=atos
 export WINEPREFIX=/home/atos/isolated-wine

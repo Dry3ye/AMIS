@@ -103,10 +103,22 @@ jobs:
       - name: Import Windows Python dependencies under Wine (no terminal or account)
         run: |
           log="$RUNNER_TEMP/atos-wine-import.log"
-          if docker run --rm --network none --user 10001:10001 \
+          script="$RUNNER_TEMP/atos-wine-smoke.sh"
+          cat > "$script" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          echo 'Checking Windows Python under Wine...'
+          wine /opt/winpython/python.exe -u -c 'import sys; print(sys.version)'
+          echo 'Checking NumPy under Wine...'
+          wine /opt/winpython/python.exe -u -c 'import numpy; print(numpy.__version__)'
+          echo 'Checking MetaTrader5 under Wine...'
+          wine /opt/winpython/python.exe -u -c 'import MetaTrader5; print(MetaTrader5.__version__)'
+          SCRIPT
+          chmod 755 "$script"
+          if timeout --kill-after=5s 150s docker run --rm --network none --user 10001:10001 \
             --env HOME=/home/atos --env WINEPREFIX=/home/atos/ci-wine --env WINEDEBUG=-all \
-            --entrypoint /bin/sh atos-mt5-demo -c \
-            'xvfb-run -a wine /opt/winpython/python.exe -c "import MetaTrader5, numpy; print(MetaTrader5.__version__, numpy.__version__)"' >"$log" 2>&1; then
+            --mount "type=bind,src=$script,dst=/smoke/wine.sh,readonly" \
+            --entrypoint /bin/sh atos-mt5-demo -c 'xvfb-run -a /bin/sh /smoke/wine.sh' >"$log" 2>&1; then
             cat "$log"
           else
             # Dummy, credential-free smoke output is also an annotation so it
@@ -136,6 +148,7 @@ jobs:
           set -eu
           [ "$(id -u)" = 10001 ]
           [ "$(awk '/CapEff/ { print $2 }' /proc/self/status)" = 0000000000000000 ]
+          [ "$(awk '/NoNewPrivs/ { print $2 }' /proc/self/status)" = 1 ]
           for secret in demo_login demo_server investor_password gateway_token; do
             [ -r "/run/atos/secrets/$secret" ]
             [ "$(stat -c %a "/run/atos/secrets/$secret")" = 600 ]
