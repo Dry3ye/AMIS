@@ -12,12 +12,14 @@ import os
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import atos
 from atos.ai.prompts.library import PromptLibrary
+from atos.db.connection import managed_connection
 from atos.db.migrate import MIGRATIONS_DIR
 from atos.services.health import LMStudioHealth
 from fastapi.testclient import TestClient
@@ -71,12 +73,20 @@ def main() -> None:
         diagnostic = json.loads(result.stderr)
         assert diagnostic["event"] == "cli.command_completed"
         assert diagnostic["command"] == "db"
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
             assert {"schema_version", "event_log", "runs", "journal_entries"} <= tables
             assert conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == (
                 expected_version
             )
+        with managed_connection(db_path) as managed:
+            assert managed.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        try:
+            managed.execute("SELECT 1")
+        except sqlite3.ProgrammingError:
+            pass  # The installed connection manager closed its handle.
+        else:
+            raise AssertionError("Managed SQLite connection was not closed")
 
         for name in list(os.environ):
             if name.upper().startswith("ATOS_"):

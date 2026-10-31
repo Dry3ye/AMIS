@@ -1221,3 +1221,39 @@ claiming Phase B or live-trading readiness is complete.
 Connection reuse/pooling remains to be evaluated, as do other later roadmap
 items. The API is unauthenticated, market-data ingestion and live execution are
 unimplemented, and the system remains research-only.
+
+---
+
+# APPENDIX G — PHASE B SQLITE LIFECYCLE INCREMENT (2026-10-31)
+
+This increment fixes connection ownership without claiming Phase B, pooling, or
+live-trading readiness is complete. Python's SQLite connection context manager
+commits or rolls back but does **not** close the connection; repository, journal
+and RAG operations previously relied on garbage collection to release handles.
+
+- `managed_connection` applies the existing factory pragmas, retains SQLite's
+  transaction-context semantics and closes the handle on success, body failure
+  or commit failure. The factory also closes a newly opened connection if pragma
+  or row-factory initialization fails. Raw `connect` callers own the handle.
+- Repository, journal and RAG operations now use this manager without changing
+  their transaction boundaries. Journal replacement and RAG batch insertion
+  remain atomic; note ingestion retains its prior per-chunk transactions.
+  Migration already explicitly closed its handle. Readiness continues to use its
+  own short-timeout, read-only connection.
+- `EventStore` still lazily reuses one connection per store/run, with one
+  transaction per append and `BEGIN IMMEDIATE` for sequence allocation. Its
+  caller must close it, normally via the context manager. SQLite's default
+  same-thread restriction remains in force; a store is not shared across
+  threads. Tests exercise independent concurrent writers and repository calls.
+- Local `make check` passed 227 backend tests at 90.77% coverage, eight frontend
+  tests, Ruff, mypy, lock/export verification and the frontend build. The
+  concurrent writer tests passed 12 consecutive runs. A wheel built from the
+  sdist passed an isolated runtime smoke, including managed-handle closure.
+  The Starlette TestClient warning remains. Windows has not been independently
+  verified for this increment.
+- No global pool or request-scoped reuse has been added. Their value needs a
+  representative workload, contention/latency measurements and a design for
+  thread ownership, transaction isolation and cleanup; closing the last WAL
+  connection can also introduce checkpoint overhead. Those are future work, as
+  are other later roadmap items. The system remains research-only and
+  unauthenticated; live MT5 execution and real market-data ingestion are absent.

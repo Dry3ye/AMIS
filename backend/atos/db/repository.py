@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from atos.db.connection import connect
+from atos.db.connection import managed_connection
 from atos.errors import ConflictError, NotFoundError, RunStateError
 
 
@@ -26,10 +26,6 @@ def _row_factory(cursor: sqlite3.Cursor, row: tuple[Any, ...]) -> dict[str, Any]
     if d.get("metadata") is not None:
         d["metadata"] = json.loads(d["metadata"])
     return d
-
-
-def _connect(db_path: Path | str) -> sqlite3.Connection:
-    return connect(db_path, row_factory=_row_factory)
 
 
 class DatasetRepository:
@@ -49,7 +45,7 @@ class DatasetRepository:
         last_ts: str | None = None,
         checksum: str | None = None,
     ) -> dict[str, Any]:
-        with _connect(self.db_path) as conn:
+        with managed_connection(self.db_path, row_factory=_row_factory) as conn:
             try:
                 conn.execute(
                     "INSERT INTO datasets (dataset_id, symbol, timeframe, source, rows, "
@@ -64,14 +60,14 @@ class DatasetRepository:
         return dict(row)
 
     def get(self, dataset_id: str) -> dict[str, Any] | None:
-        with _connect(self.db_path) as conn:
+        with managed_connection(self.db_path, row_factory=_row_factory) as conn:
             row = conn.execute(
                 "SELECT * FROM datasets WHERE dataset_id = ?", (dataset_id,)
             ).fetchone()
         return dict(row) if row else None
 
     def list(self) -> list[dict[str, Any]]:
-        with _connect(self.db_path) as conn:
+        with managed_connection(self.db_path, row_factory=_row_factory) as conn:
             rows = conn.execute("SELECT * FROM datasets ORDER BY registered_at").fetchall()
         return [dict(r) for r in rows]
 
@@ -92,7 +88,7 @@ class RunRepository:
         run_id: str | None = None,
     ) -> dict[str, Any]:
         rid = run_id or _new_run_id()
-        with _connect(self.db_path) as conn:
+        with managed_connection(self.db_path, row_factory=_row_factory) as conn:
             try:
                 conn.execute(
                     "INSERT INTO runs (run_id, run_type, strategy, hypothesis_id, dataset_id, "
@@ -113,7 +109,7 @@ class RunRepository:
         return dict(row)
 
     def finish(self, run_id: str, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
-        with _connect(self.db_path) as conn:
+        with managed_connection(self.db_path, row_factory=_row_factory) as conn:
             existing = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
             if existing is None:
                 raise NotFoundError(f"Run '{run_id}' does not exist")
@@ -131,7 +127,7 @@ class RunRepository:
         return dict(row)
 
     def fail(self, run_id: str, reason: str) -> dict[str, Any]:
-        with _connect(self.db_path) as conn:
+        with managed_connection(self.db_path, row_factory=_row_factory) as conn:
             existing = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
             if existing is None:
                 raise NotFoundError(f"Run '{run_id}' does not exist")
@@ -145,12 +141,12 @@ class RunRepository:
         return dict(row)
 
     def get(self, run_id: str) -> dict[str, Any] | None:
-        with _connect(self.db_path) as conn:
+        with managed_connection(self.db_path, row_factory=_row_factory) as conn:
             row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
         return dict(row) if row else None
 
     def list(self, run_type: str | None = None) -> list[dict[str, Any]]:
-        with _connect(self.db_path) as conn:
+        with managed_connection(self.db_path, row_factory=_row_factory) as conn:
             if run_type:
                 rows = conn.execute(
                     "SELECT * FROM runs WHERE run_type = ? ORDER BY started_at DESC", (run_type,)

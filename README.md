@@ -142,6 +142,23 @@ failures before ATOS logging is initialized. The supplied launchers disable
 Uvicorn's separate access log to avoid recording raw request URLs; configure
 other servers and log sinks separately.
 
+### SQLite connection ownership
+
+Repository, journal and RAG operations use a fresh SQLite connection for each
+operation. The connection commits on success, rolls back on error, and is then
+closed; existing multi-statement operations retain their transaction boundaries.
+Connections use WAL, foreign keys and a five-second busy timeout. The health
+probe instead uses a short-timeout, read-only connection.
+
+Library callers can use `atos.db.connection.managed_connection(path)` as a
+context manager for the same transaction-and-close behavior. The lower-level
+`connect(path)` returns an owned handle that the caller must close: Python's
+`with connection:` alone commits or rolls back but does **not** close it.
+`EventStore` deliberately reuses a connection within a run; use it as a context
+manager or call `close()`, and do not share one store across threads. There is
+no global pool or per-request connection reuse; those remain to be evaluated
+against real workloads and SQLite's transaction/thread constraints.
+
 ### Quality gates and dependency locks
 
 `make check` runs the lock consistency check, Ruff, mypy, backend tests with an

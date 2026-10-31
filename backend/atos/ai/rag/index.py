@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from atos.db.connection import connect
+from atos.db.connection import managed_connection
 from atos.db.migrate import migrate
 
 
@@ -58,7 +58,7 @@ class RAGIndex:
 
     def add(self, doc: Document) -> None:
         emb = doc.embedding or self.embedder.embed(doc.content)
-        with connect(self.db_path) as conn:
+        with managed_connection(self.db_path) as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO documents "
                 "(doc_id, content, metadata, embedding) VALUES (?, ?, ?, ?)",
@@ -66,7 +66,7 @@ class RAGIndex:
             )
 
     def add_batch(self, docs: list[Document]) -> None:
-        with connect(self.db_path) as conn:
+        with managed_connection(self.db_path) as conn:
             for doc in docs:
                 emb = doc.embedding or self.embedder.embed(doc.content)
                 conn.execute(
@@ -83,7 +83,7 @@ class RAGIndex:
     ) -> list[tuple[Document, float]]:
         """Cosine similarity search with optional metadata filter."""
         q_emb = self.embedder.embed(query)
-        with connect(self.db_path) as conn:
+        with managed_connection(self.db_path) as conn:
             rows = conn.execute(
                 "SELECT doc_id, content, metadata, embedding FROM documents"
             ).fetchall()
@@ -117,7 +117,7 @@ class RAGIndex:
         return results[:k]
 
     def get(self, doc_id: str) -> Document | None:
-        with connect(self.db_path) as conn:
+        with managed_connection(self.db_path) as conn:
             row = conn.execute(
                 "SELECT doc_id, content, metadata, embedding FROM documents WHERE doc_id = ?",
                 (doc_id,),
@@ -133,7 +133,7 @@ class RAGIndex:
         return None
 
     def delete(self, doc_id: str) -> bool:
-        with connect(self.db_path) as conn:
+        with managed_connection(self.db_path) as conn:
             cur = conn.execute("DELETE FROM documents WHERE doc_id = ?", (doc_id,))
             return cur.rowcount > 0
 

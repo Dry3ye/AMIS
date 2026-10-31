@@ -15,7 +15,9 @@ class EventStore:
 
     A single connection is reused for the lifetime of the store: backtests append
     one event per pipeline step, and re-opening the database for each append
-    dominated run time. Call ``close()`` when the run finishes.
+    dominated run time. Call ``close()`` when the run finishes, or use the store
+    as a context manager. A store and its connection belong to the thread that
+    first uses them; do not share one across threads.
     """
 
     def __init__(self, db_path: Path | str) -> None:
