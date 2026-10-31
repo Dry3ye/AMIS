@@ -104,7 +104,7 @@ jobs:
         run: |
           log="$RUNNER_TEMP/atos-wine-import.log"
           if docker run --rm --network none --user 10001:10001 \
-            --env HOME=/home/atos --env WINEPREFIX=/tmp/atos-ci-wine --env WINEDEBUG=-all \
+            --env HOME=/home/atos --env WINEPREFIX=/home/atos/ci-wine --env WINEDEBUG=-all \
             --entrypoint /bin/sh atos-mt5-demo -c \
             'xvfb-run -a wine /opt/winpython/python.exe -c "import MetaTrader5, numpy; print(MetaTrader5.__version__, numpy.__version__)"' >"$log" 2>&1; then
             cat "$log"
