@@ -46,8 +46,10 @@ adapter is still a rejection stub.
   token. **ATOS itself has no user authentication:** its API and UI must also
   stay on loopback unless protected by a separately designed access layer.
   Loopback does not protect against malicious local users, malware, browser
-  attacks, Docker administrators, or a compromised host. Do not expose either
-  service to the internet or publish the gateway on all interfaces.
+  attacks, Docker administrators, or a compromised host. The gateway listens
+  on the container network, where other attached containers can also reach it;
+  keep that network trusted. Do not expose either service to the internet or
+  publish the gateway on all host interfaces.
 - The token and password files are **plaintext on the host**. Compose
   file-backed secrets are not a vault, and Compose's `uid`/`gid`/`mode`
   settings do not change their host-file permissions. Use a private OS account,
@@ -61,9 +63,13 @@ This prototype targets a **Linux x86-64 host** (kernel 5.11 or later, with
 Syscall User Dispatch and a container security profile permitting `prctl`),
 Docker Engine 28 or later, the Compose plugin, enough free disk space for Wine
 and the terminal, network access to the broker and dependency sources, Python
-3.11/3.12 and Node.js for ATOS, and an XM demo account with an investor password. Older Docker Engine
-versions have had cases where localhost-published ports were reachable from the
-local network; verify your host firewall and port binding as well. The image is
+3.11/3.12 and Node.js for ATOS, and an XM demo account with an investor password.
+Docker Engine 29.4.2 has a [default-seccomp regression](https://github.com/moby/moby/issues/52501)
+that blocks Wine's 32-bit `socketcall`; use a patched release (29.4.3 or later
+in that series) or another compatible Engine version. Do **not** disable seccomp to work around it.
+Older Docker Engine versions have had cases where localhost-published ports
+were reachable from the local network; verify your host firewall and port binding
+as well. The image is
 not expected to be small. Other host architectures, Docker Desktop,
 rootless/user-namespace configurations, and different MT5/Wine versions need
 separate validation.
@@ -85,7 +91,7 @@ not a guarantee for XM. The Python archive hash was taken from the official
 distribution's published Sigstore bundle; signature verification is not
 automated here.
 
-## Setup (Linux shell, on your own machine)
+## Setup (Linux Bash, on your own machine)
 
 Run from the repository root. Turn off shell tracing (`set +x`) and avoid
 recording the terminal session. The prompts keep values out of command history;
@@ -178,6 +184,9 @@ container, and update the backend URL's port to match.
 - **Gateway unavailable:** the image may still be building, the installer may
   not finish unattended, the terminal may not start under this Wine build, or
   the container may have exited. Check Docker status and generic logs locally.
+  Wine initialization can also fail under Docker 29.4.2 or a restrictive nested
+  container/seccomp profile; use a compatible engine and review that environment
+  instead of running the container with seccomp disabled.
 - **Token rejected:** backend and container must use the same 64-character
   lowercase hex token file; recreate the container after rotating it.
 - **Account/server mismatch or account not demo:** verify the login, exact

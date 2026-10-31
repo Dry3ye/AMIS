@@ -264,9 +264,10 @@ def test_unavailable_and_invalid_terminal_data_never_returns_partial_snapshot() 
         fake.positions = (bad_position,)
         assert gateway(fake).snapshot() == empty_snapshot("unavailable", "invalid_terminal_data")
 
-    fake = FakeMT5()
-    fake.accounts[1] = account(balance=float("inf"))
-    assert gateway(fake).snapshot() == empty_snapshot("unavailable", "invalid_terminal_data")
+    for bad_balance in (float("inf"), 10**400):
+        fake = FakeMT5()
+        fake.accounts[1] = account(balance=bad_balance)
+        assert gateway(fake).snapshot() == empty_snapshot("unavailable", "invalid_terminal_data")
 
 
 def test_quotes_with_no_tick_or_unselected_symbol_are_explicitly_missing() -> None:

@@ -94,7 +94,9 @@ jobs:
 
   mt5-demo-image:
     name: demo gateway image (no broker)
-    runs-on: ubuntu-latest
+    # ubuntu-latest is moving to 26.04, whose Docker 29.4.2 seccomp profile
+    # blocks Wine's 32-bit socketcall. Keep seccomp on; use a working runner.
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -145,7 +147,8 @@ jobs:
             message=${message//'%'/'%25'}
             message=${message//$'\r'/'%0D'}
             message=${message//$'\n'/'%0A'}
-            echo "::error title=Wine import smoke failed::$message"
+            engine=$(docker version --format '{{.Server.Version}}')
+            echo "::error title=Wine import smoke failed::Docker engine $engine%0A$message"
             cat "$log"
             exit 1
           fi

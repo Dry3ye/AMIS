@@ -123,7 +123,10 @@ def write_terminal_config(secret_dir: Path, destination: Path) -> None:
 def _number(value: Any, *, minimum: float | None = None) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("Invalid data")
-    result = float(value)
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise ValueError("Invalid data") from exc
     if not math.isfinite(result) or (minimum is not None and result < minimum):
         raise ValueError("Invalid data")
     return result
