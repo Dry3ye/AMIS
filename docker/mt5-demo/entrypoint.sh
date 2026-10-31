@@ -15,14 +15,20 @@ fi
 
 install -d -m 0700 -o atos -g atos /run/atos /run/atos/secrets
 for name in demo_login demo_server investor_password gateway_token; do
-  if ! install -m 0600 -o atos -g atos "/run/secrets/$name" "/run/atos/secrets/$name" 2>/dev/null; then
+  # Set permissions before changing the owner. With only the four staging
+  # capabilities in Compose, chmod after chown would require CAP_FOWNER.
+  if ! rm -f "/run/atos/secrets/$name" 2>/dev/null ||
+     ! install -m 0600 "/run/secrets/$name" "/run/atos/secrets/$name" 2>/dev/null ||
+     ! chown atos:atos "/run/atos/secrets/$name" 2>/dev/null; then
     echo "A required demo secret could not be staged." >&2
     exit 1
   fi
 done
 # The installer is a public broker binary, not a secret. Copy it so the
 # unprivileged terminal user can read a host file that itself is mode 0600.
-if ! install -m 0500 -o atos -g atos /installer/mt5setup.exe /home/atos/mt5setup.exe 2>/dev/null; then
+if ! rm -f /home/atos/mt5setup.exe 2>/dev/null ||
+   ! install -m 0500 /installer/mt5setup.exe /home/atos/mt5setup.exe 2>/dev/null ||
+   ! chown atos:atos /home/atos/mt5setup.exe 2>/dev/null; then
   echo "The XM MT5 installer could not be staged." >&2
   exit 1
 fi

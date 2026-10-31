@@ -199,6 +199,32 @@ jobs:
             cat "$log"
             exit 1
           fi
+      - name: Invalid installer must fail closed (no broker)
+        run: |
+          dir="$RUNNER_TEMP/atos-demo-ci"
+          log="$RUNNER_TEMP/atos-invalid-installer.log"
+          if timeout --kill-after=10s 180s docker run --rm --network none \
+            --tmpfs /run/atos:rw,noexec,nosuid,size=2m,mode=0700 \
+            --security-opt no-new-privileges --cap-drop ALL \
+            --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID \
+            --mount "type=bind,src=$dir/secrets/demo_login,dst=/run/secrets/demo_login,readonly" \
+            --mount "type=bind,src=$dir/secrets/demo_server,dst=/run/secrets/demo_server,readonly" \
+            --mount "type=bind,src=$dir/secrets/investor_password,dst=/run/secrets/investor_password,readonly" \
+            --mount "type=bind,src=$dir/secrets/gateway_token,dst=/run/secrets/gateway_token,readonly" \
+            --mount "type=bind,src=$dir/mt5setup.exe,dst=/installer/mt5setup.exe,readonly" \
+            atos-mt5-demo >"$log" 2>&1; then
+            echo '::error::A fake installer must not start the gateway'
+            exit 1
+          fi
+          if ! grep -q 'MT5 installation did not produce exactly one terminal' "$log" || grep -q 'dummy-only' "$log"; then
+            message=$(tail -c 8000 "$log")
+            message=${message//'%'/'%25'}
+            message=${message//$'\r'/'%0D'}
+            message=${message//$'\n'/'%0A'}
+            echo "::error title=Invalid installer smoke failed::$message"
+            exit 1
+          fi
+          echo 'Invalid installer safely rejected; no broker was contacted.'
       - name: Validate Compose configuration
         run: |
           ATOS_MT5_SECRET_DIR="$RUNNER_TEMP/atos-demo-ci/secrets" \
