@@ -84,6 +84,22 @@ That script installs the smaller runtime-only `backend/requirements.txt`; instal
 `backend/requirements-dev.txt` as above to run the development checks.
 The API also serves the built SPA if `frontend/dist` exists.
 
+### Research dashboard
+
+The web UI provides an overview, backtest lab, run inspector, strategies,
+dataset registry and journal. The overview uses the latest 100 runs and up to
+200 recent journal entries. Its outcome chart shows **individual journalled
+run results**, not an account equity curve; performance figures are in research
+units. An empty database shows empty states rather than sample performance.
+Health is a snapshot; use **Refresh** to check again.
+
+Backtests currently use deterministic synthetic pairs, not live market data;
+the accepted seed does not change the current synthetic series. The run
+inspector retrieves the recorded event stream and displays its first 20 events,
+so inspecting very large runs can transfer a large response. Dataset registration
+stores metadata only. The UI and API do not provide authentication or live
+trading; keep them on loopback unless protected by an appropriate access layer.
+
 ### Configuration
 
 For a source checkout, optionally copy `.env.example` to `.env` at the repository
