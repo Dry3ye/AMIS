@@ -53,7 +53,9 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
-        logger.exception("unhandled error on %s %s", request.method, request.url.path)
+        # Exception text and tracebacks can contain paths, SQL, or user data.
+        # Keep application diagnostics correlated but limited to the error type.
+        logger.error("http.unhandled_error", extra={"error_type": type(exc).__name__})
         return _problem(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             "internal_error",

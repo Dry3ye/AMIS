@@ -1180,3 +1180,44 @@ Phase B still includes structured/request-ID logging and evaluating justified
 connection reuse. The API remains unauthenticated and research-only; live MT5
 execution, real market-data ingestion, authentication, and WebSocket streaming
 are not implemented.
+
+---
+
+# APPENDIX F — PHASE B OBSERVABILITY INCREMENT (2026-10-31)
+
+This increment addresses request correlation and structured diagnostics without
+claiming Phase B or live-trading readiness is complete.
+
+- Each HTTP response gets a fresh server-generated `X-Request-ID`; incoming IDs
+  are ignored. A pure ASGI wrapper sits outside FastAPI's server-error handler so
+  even unhandled `500` responses receive the header. Context follows concurrent
+  async tasks, synchronous AnyIO worker-thread routes and response background
+  tasks, and is reset after each request. It is a correlation ID, not identity
+  or authentication.
+- API and CLI diagnostics use stdlib JSON-lines logging on stderr, with a
+  validated `ATOS_LOG_LEVEL`. Setup is idempotent, avoids modifying the root
+  logger, and respects an existing `atos` handler. CLI results intentionally
+  remain on stdout: replacing those user-facing `print` calls with logger calls
+  would change the established CLI contract. Failures and exit codes are
+  emitted separately as structured diagnostics.
+- The new HTTP event records the method, matched route template, response status,
+  duration and request ID; it does not record the raw path, query, body, headers
+  or client address. Startup and exception events exclude DB paths, exception
+  messages and tracebacks. This is **not** blanket redaction: arbitrary custom
+  messages, CLI result output, reverse proxies and third-party/server logs can
+  still contain sensitive information. Uvicorn can log unhandled tracebacks. The
+  supplied launchers disable its separate raw-URL access log; other deployments
+  must configure their own log sinks and access logs.
+- Local `make check` passed 206 backend tests at 89.83% coverage, eight frontend
+  tests, Ruff, mypy, lock/export verification and the frontend build. A wheel
+  built from the sdist passed the isolated runtime smoke, including CLI JSON and
+  API request IDs; minimum declared FastAPI, HTTPX, Pydantic and settings
+  versions also passed an API/configuration smoke. A real Uvicorn run checked
+  200/422/404 request IDs and
+  confirmed the ATOS events omitted test query/header/path secrets. `npm audit`
+  found no known vulnerabilities at that time. The Starlette TestClient warning
+  remains; Windows has not been independently verified.
+
+Connection reuse/pooling remains to be evaluated, as do other later roadmap
+items. The API is unauthenticated, market-data ingestion and live execution are
+unimplemented, and the system remains research-only.

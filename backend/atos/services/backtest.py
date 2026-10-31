@@ -107,5 +107,8 @@ class BacktestService:
                 metrics=metrics,
             )
             store.replace_for_run(run_id, trades, run_entry)
-        except Exception:  # noqa: BLE001 - journal must never break a run
-            logger.exception("journal generation failed for run %s", run_id)
+        except Exception as exc:  # noqa: BLE001 - journal must never break a run
+            logger.error(
+                "journal.generation_failed",
+                extra={"run_id": run_id, "error_type": type(exc).__name__},
+            )

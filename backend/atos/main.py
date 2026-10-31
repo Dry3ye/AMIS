@@ -16,9 +16,11 @@ from atos.api import journal_router
 from atos.api import router as api_router
 from atos.api.deps import SettingsDep, get_settings
 from atos.api.errors import install_error_handlers
+from atos.api.request_context import AtosApplication
 from atos.api.routes import health as canonical_health
 from atos.api.schemas import HealthResponse
 from atos.db.migrate import migrate
+from atos.observability import configure_logging
 
 logger = logging.getLogger(__name__)
 
@@ -29,12 +31,20 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Prepare the database once per process, not once per request."""
     settings = get_settings()
-    migrate(settings.db_path)
-    logger.info("atos %s ready (db=%s)", __version__, settings.db_path)
-    yield
+    configure_logging(settings.log_level)
+    try:
+        migrate(settings.db_path)
+    except Exception as exc:
+        logger.error("application.startup_failed", extra={"error_type": type(exc).__name__})
+        raise
+    logger.info("application.ready", extra={"version": __version__})
+    try:
+        yield
+    finally:
+        logger.info("application.stopped")
 
 
-app = FastAPI(
+app = AtosApplication(
     title="ATOS",
     version=__version__,
     description="Algorithmic Trading Operating System — deterministic kernel, research-first.",

@@ -51,7 +51,7 @@ lock:
 	cd backend && "$(UV)" export --locked --no-header --no-emit-project --extra dev -o requirements-dev.txt
 
 dev-api:
-	cd backend && "$(VENV)/bin/uvicorn" atos.main:app --reload --host 127.0.0.1
+	cd backend && "$(VENV)/bin/uvicorn" atos.main:app --reload --host 127.0.0.1 --no-access-log
 
 dev-web:
 	cd frontend && npm run dev

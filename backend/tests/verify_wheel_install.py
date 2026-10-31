@@ -7,6 +7,7 @@ assets and broken distribution metadata that editable installs can hide.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import subprocess
@@ -67,6 +68,9 @@ def main() -> None:
             env=env,
         )
         assert f"version {expected_version}" in result.stdout
+        diagnostic = json.loads(result.stderr)
+        assert diagnostic["event"] == "cli.command_completed"
+        assert diagnostic["command"] == "db"
         with sqlite3.connect(db_path) as conn:
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
             assert {"schema_version", "event_log", "runs", "journal_entries"} <= tables
@@ -92,6 +96,7 @@ def main() -> None:
         ):
             health = client.get("/api/v1/health")
             assert health.status_code == 200
+            assert len(health.headers["x-request-id"]) == 32
             assert health.json()["database"] == str(db_path)
             assert health.json()["checks"]["migrations"]["status"] == "ready"
             backtest = client.post("/api/v1/backtest", json={"n_flat": 180})
@@ -111,6 +116,17 @@ def main() -> None:
                 assert assistant.prompts.get("hypothesis_critique") is not None
             finally:
                 assistant.lm.close()
+
+        cli = Path(sys.executable).with_name("atos.exe" if os.name == "nt" else "atos")
+        listed = subprocess.run(
+            [str(cli), "run", "list", "--db-path", str(db_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        assert run_id in listed.stdout
+        assert json.loads(listed.stderr)["event"] == "cli.command_completed"
 
     print(f"Installed wheel smoke test passed: {installed}")
 

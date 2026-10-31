@@ -21,6 +21,7 @@ AMIS/
 │   ├── execution/      # Venue adapters: SimulatedExchange, Mt5Adapter (contract only)
 │   ├── strat/          # Strategy modules (strat/statarb/pairs) + manifest
 │   ├── services/       # Use-case orchestration + persistence (BacktestService)
+│   ├── observability.py # Structured diagnostics + request context
 │   ├── db/             # SQLite connection factory, migrations, event store, repos
 │   ├── journal/        # Trade journal + FTS5 search
 │   ├── research/       # Metrics (expectancy, Sharpe, drawdown), synthetic harness
@@ -74,7 +75,7 @@ python -m venv .venv
 source .venv/bin/activate                             # Windows: .venv\Scripts\activate
 python -m pip install -r backend/requirements-dev.txt
 python -m pip install --no-deps -e backend
-uvicorn atos.main:app --app-dir backend --reload       # terminal 1
+uvicorn atos.main:app --app-dir backend --reload --no-access-log  # terminal 1
 cd frontend && npm ci && npm run dev                  # terminal 2
 ```
 
@@ -94,6 +95,7 @@ restart it after changing configuration. Empty environment values are ignored.
 |---|---|---|
 | `ATOS_DATA_DIR` | `<repo>/data` | Data and API-managed prompt directory |
 | `ATOS_DB_PATH` | `<data directory>/atos.db` | SQLite path; overrides `ATOS_DATA_DIR` for the database |
+| `ATOS_LOG_LEVEL` | `INFO` | ATOS diagnostic log threshold (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`) |
 | `ATOS_LM_BASE_URL` | `http://localhost:1234/v1` | LM Studio API URL; no embedded credentials, query, or fragment |
 | `ATOS_LM_MODEL` | `local-model` | Exact loaded model ID reported by LM Studio's `/models` |
 | `ATOS_LM_TIMEOUT` | `60` seconds | LM completion request timeout (0.1–600) |
@@ -116,6 +118,29 @@ Git ignore rules to avoid committing databases or research prompts.
 
 The application has no authentication. Keep the API bound to loopback unless
 it is protected by an appropriate access layer.
+
+### Diagnostics and request IDs
+
+The API and CLI emit ATOS diagnostic events as one JSON object per line on
+**stderr**; CLI command results remain on stdout. `ATOS_LOG_LEVEL` is
+case-insensitive and defaults to `INFO`; use `WARNING` or higher to suppress
+successful command and request diagnostics. The application configures only the
+`atos` logger, not the root logger; an existing handler on `atos` takes
+precedence when embedding the app.
+
+Every HTTP response, including errors, has a server-generated `X-Request-ID`.
+A supplied request ID is ignored, and the ID is for correlation—not identity or
+authentication. Application code can read `request.state.request_id` or call
+`atos.observability.get_request_id()` in the request context. Request events
+include the method, matched route template, status and duration, not the raw
+path, query string, body, headers or client address. Unexpected-error and journal-failure events include the exception type,
+not its text or traceback. These are rules for the ATOS events, not a general
+redaction system: custom messages, CLI result output, reverse proxies, and
+third-party/ASGI-server logs can still contain sensitive information. Uvicorn
+may also print unhandled exception tracebacks, including startup configuration
+failures before ATOS logging is initialized. The supplied launchers disable
+Uvicorn's separate access log to avoid recording raw request URLs; configure
+other servers and log sinks separately.
 
 ### Quality gates and dependency locks
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import AnyHttpUrl, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -29,14 +29,8 @@ def _default_data_dir() -> Path:
     return _REPO_ROOT / "data" if _IN_SOURCE_TREE else Path.home() / ".atos" / "data"
 
 
-class Settings(BaseSettings):
-    """Validated configuration for the API, CLI, and local AI services.
-
-    Database precedence is explicit ``db_file`` > ``ATOS_DB_PATH`` >
-    ``data_dir / atos.db``. Empty environment values are treated as unset.
-    Paths beginning with ``~`` are expanded; relative paths use the process
-    working directory.
-    """
+class LoggingSettings(BaseSettings):
+    """Logging-only settings, so CLI diagnostics don't require unrelated config."""
 
     model_config = SettingsConfigDict(
         env_prefix="ATOS_",
@@ -48,6 +42,23 @@ class Settings(BaseSettings):
         populate_by_name=True,
         hide_input_in_errors=True,
     )
+
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def normalize_log_level(cls, value: object) -> object:
+        return value.strip().upper() if isinstance(value, str) else value
+
+
+class Settings(LoggingSettings):
+    """Validated configuration for the API, CLI, and local AI services.
+
+    Database precedence is explicit ``db_file`` > ``ATOS_DB_PATH`` >
+    ``data_dir / atos.db``. Empty environment values are treated as unset.
+    Paths beginning with ``~`` are expanded; relative paths use the process
+    working directory.
+    """
 
     repo_root: Path = _REPO_ROOT
     data_dir: Path = Field(default_factory=_default_data_dir)
@@ -115,4 +126,4 @@ def __getattr__(name: str) -> Settings:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__all__ = ["Settings", "current_settings", "DEFAULT_SETTINGS"]
+__all__ = ["LoggingSettings", "Settings", "current_settings", "DEFAULT_SETTINGS"]
