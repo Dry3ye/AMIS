@@ -5,11 +5,33 @@ FROM python:3.14.10-slim-trixie
 ENV DEBIAN_FRONTEND=noninteractive \
     WINEDEBUG=-all \
     WINEARCH=win64 \
+    WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe=d" \
     PYTHONDONTWRITEBYTECODE=1
 
-RUN apt-get update \
+# Debian trixie's Wine 10 lacks ucrtbase.crealf (needed by recent NumPy) and
+# does not support direct syscalls used by some current MT5 terminal builds.
+# Pin WineHQ devel; it is experimental and requires host-side validation.
+ARG WINE_VERSION=11.19~trixie-1
+RUN dpkg --add-architecture i386 \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && mkdir -p /etc/apt/keyrings \
+    && curl --fail --silent --show-error --location \
+       https://dl.winehq.org/wine-builds/winehq.key -o /etc/apt/keyrings/winehq.asc \
+    && echo 'd965d646defe94b3dfba6d5b4406900ac6c81065428bf9d9303ad7a72ee8d1b8  /etc/apt/keyrings/winehq.asc' | sha256sum -c - \
+    && printf '%s\n' \
+       'Types: deb' \
+       'URIs: https://dl.winehq.org/wine-builds/debian' \
+       'Suites: trixie' \
+       'Components: main' \
+       'Architectures: amd64 i386' \
+       'Signed-By: /etc/apt/keyrings/winehq.asc' \
+       > /etc/apt/sources.list.d/winehq.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
-       ca-certificates curl procps util-linux wine wine64 xvfb xauth \
+       "winehq-devel=$WINE_VERSION" "wine-devel=$WINE_VERSION" \
+       "wine-devel-amd64=$WINE_VERSION" "wine-devel-i386=$WINE_VERSION" \
+       procps util-linux xvfb xauth \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 atos \
     && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin atos \

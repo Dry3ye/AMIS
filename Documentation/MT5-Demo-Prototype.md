@@ -57,10 +57,11 @@ adapter is still a rejection stub.
 
 ## Requirements
 
-This prototype targets a **Linux x86-64 host** with Docker Engine 28 or later,
-the Compose plugin, enough free disk space for Wine and the terminal, network
-access to the broker and dependency sources, Python 3.11/3.12 and Node.js for
-ATOS, and an XM demo account with an investor password. Older Docker Engine
+This prototype targets a **Linux x86-64 host** (kernel 5.11 or later, with
+Syscall User Dispatch and a container security profile permitting `prctl`),
+Docker Engine 28 or later, the Compose plugin, enough free disk space for Wine
+and the terminal, network access to the broker and dependency sources, Python
+3.11/3.12 and Node.js for ATOS, and an XM demo account with an investor password. Older Docker Engine
 versions have had cases where localhost-published ports were reachable from the
 local network; verify your host firewall and port binding as well. The image is
 not expected to be small. Other host architectures, Docker Desktop,
@@ -72,10 +73,17 @@ from XM, verify its provenance, and save it outside this repository. The image
 does not bundle a broker installer. The installer may download or update
 terminal components and may require interactive consent or configuration that
 the headless `/auto` mode cannot complete. Check XM's licensing and terms.
-The image pins the Windows Python archive and two Python wheels by SHA-256;
-Debian/Wine packages and the user-supplied/auto-updating terminal are not fully
-pinned. The Python archive hash was taken from the official distribution's
-published Sigstore bundle; signature verification is not automated here.
+The image pins the Windows Python archive, two Python wheels and the WineHQ
+repository key by SHA-256, and requests WineHQ **development** version 11.19.
+The development build is experimental, Debian packages and the
+user-supplied/auto-updating terminal are not fully pinned, and a future MT5
+update can break compatibility. Mono/Gecko downloads are disabled to avoid
+unattended setup dialogs; if the installer requires them, the prototype may not
+work. This version choice addresses [community-reported Wine 10 and recent MT5
+compatibility issues](https://github.com/swing-traders/mt5-connector/pull/23),
+not a guarantee for XM. The Python archive hash was taken from the official
+distribution's published Sigstore bundle; signature verification is not
+automated here.
 
 ## Setup (Linux shell, on your own machine)
 

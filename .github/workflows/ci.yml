@@ -99,7 +99,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build experimental Wine gateway image
-        run: docker build -f docker/mt5-demo/Dockerfile -t atos-mt5-demo .
+        run: |
+          log="$RUNNER_TEMP/atos-wine-build.log"
+          if timeout --kill-after=10s 1200s docker build -f docker/mt5-demo/Dockerfile -t atos-mt5-demo . >"$log" 2>&1; then
+            tail -n 30 "$log"
+          else
+            message=$(tail -c 8000 "$log")
+            message=${message//'%'/'%25'}
+            message=${message//$'\r'/'%0D'}
+            message=${message//$'\n'/'%0A'}
+            echo "::error title=Wine image build failed::$message"
+            cat "$log"
+            exit 1
+          fi
       - name: Import Windows Python dependencies under Wine (no terminal or account)
         run: |
           log="$RUNNER_TEMP/atos-wine-import.log"
@@ -107,6 +119,11 @@ jobs:
           cat > "$script" <<'SCRIPT'
           #!/bin/sh
           set -eu
+          echo 'Initializing isolated Wine...'
+          wine --version
+          wineserver -p 900
+          timeout --kill-after=5s 90s wineboot -u
+          wine reg delete 'HKLM\Software\Microsoft\Windows NT\CurrentVersion\AeDebug' /v Debugger /f >/dev/null 2>&1 || true
           echo 'Checking Windows Python under Wine...'
           wine /opt/winpython/python.exe -u -c 'import sys; print(sys.version)'
           echo 'Checking NumPy under Wine...'

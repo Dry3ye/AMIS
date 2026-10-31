@@ -39,17 +39,22 @@ while [ ! -S /tmp/.X11-unix/X99 ]; do
   fi
   sleep 1
 done
-if ! timeout 90s wineboot -u >/dev/null 2>&1; then
+wineserver -p 900
+if ! timeout --kill-after=5s 90s wineboot -u >/dev/null 2>&1; then
   echo "Wine initialization failed." >&2
   exit 1
 fi
+# Do not leave Wine's debugger waiting on an invisible crash dialog.
+timeout --kill-after=5s 30s wine reg delete \
+  'HKLM\Software\Microsoft\Windows NT\CurrentVersion\AeDebug' /v Debugger /f \
+  >/dev/null 2>&1 || true
 
 # The broker installer may download/update MT5. It is started without any
 # account credentials. Kill anything it launched before writing our config.
 echo "Installing the isolated MT5 terminal; this may take several minutes."
-timeout 240s wine /home/atos/mt5setup.exe /auto >/dev/null 2>&1 || true
+timeout --kill-after=10s 240s wine /home/atos/mt5setup.exe /auto >/dev/null 2>&1 || true
 wineserver -k >/dev/null 2>&1 || true
-timeout 15s wineserver -w >/dev/null 2>&1 || true
+timeout --kill-after=5s 15s wineserver -w >/dev/null 2>&1 || true
 rm -f /home/atos/mt5setup.exe
 
 find "$WINEPREFIX/drive_c" -type f -iname terminal64.exe -print > /run/atos/terminals
