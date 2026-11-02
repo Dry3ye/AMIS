@@ -91,3 +91,142 @@ jobs:
         run: npm test
       - name: Type check + build
         run: npm run build
+
+  mt5-demo-image:
+    name: demo gateway image (no broker)
+    # ubuntu-latest is moving to 26.04, whose Docker 29.4.2 seccomp profile
+    # blocks Wine's 32-bit socketcall. Keep seccomp on; use a working runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build experimental Wine gateway image
+        run: |
+          log="$RUNNER_TEMP/atos-wine-build.log"
+          if timeout --kill-after=10s 1200s docker build -f docker/mt5-demo/Dockerfile -t atos-mt5-demo . >"$log" 2>&1; then
+            tail -n 30 "$log"
+          else
+            message=$(tail -c 8000 "$log")
+            message=${message//'%'/'%25'}
+            message=${message//$'\r'/'%0D'}
+            message=${message//$'\n'/'%0A'}
+            echo "::error title=Wine image build failed::$message"
+            cat "$log"
+            exit 1
+          fi
+      - name: Import Windows Python dependencies under Wine (no terminal or account)
+        run: |
+          log="$RUNNER_TEMP/atos-wine-import.log"
+          script="$RUNNER_TEMP/atos-wine-smoke.sh"
+          cat > "$script" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          echo 'Initializing isolated Wine...'
+          wine --version
+          mkdir -m 0700 "$WINEPREFIX"
+          wineserver -p 900
+          timeout --kill-after=5s 90s wineboot -u
+          wine reg delete 'HKLM\Software\Microsoft\Windows NT\CurrentVersion\AeDebug' /v Debugger /f >/dev/null 2>&1 || true
+          echo 'Checking Windows Python under Wine...'
+          wine /opt/winpython/python.exe -u -c 'import sys; print(sys.version)'
+          echo 'Checking NumPy under Wine...'
+          wine /opt/winpython/python.exe -u -c 'import numpy; print(numpy.__version__)'
+          echo 'Checking MetaTrader5 under Wine...'
+          wine /opt/winpython/python.exe -u -c 'import MetaTrader5; print(MetaTrader5.__version__)'
+          SCRIPT
+          chmod 755 "$script"
+          if timeout --kill-after=5s 150s docker run --rm --network none --user 10001:10001 \
+            --env HOME=/home/atos --env WINEPREFIX=/home/atos/ci-wine --env WINEDEBUG=-all \
+            --mount "type=bind,src=$script,dst=/smoke/wine.sh,readonly" \
+            --entrypoint /bin/sh atos-mt5-demo -c 'xvfb-run -a /bin/sh /smoke/wine.sh' >"$log" 2>&1; then
+            cat "$log"
+          else
+            # Dummy, credential-free smoke output is also an annotation so it
+            # remains visible where Actions' external log host is inaccessible.
+            message=$(tail -c 8000 "$log")
+            message=${message//'%'/'%25'}
+            message=${message//$'\r'/'%0D'}
+            message=${message//$'\n'/'%0A'}
+            engine=$(docker version --format '{{.Server.Version}}')
+            echo "::error title=Wine import smoke failed::Docker engine $engine%0A$message"
+            cat "$log"
+            exit 1
+          fi
+      - name: Verify private secret staging and privilege drop with dummy files
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/atos-demo-ci"
+          mkdir -p "$dir/secrets"
+          chmod 700 "$dir/secrets"
+          for secret in demo_login demo_server investor_password gateway_token; do
+            printf 'dummy-only\n' > "$dir/secrets/$secret"
+            chmod 600 "$dir/secrets/$secret"
+          done
+          printf 'not a real installer\n' > "$dir/mt5setup.exe"
+          chmod 600 "$dir/mt5setup.exe"
+          cat > "$dir/run.sh" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          echo "runtime uid=$(id -u), capabilities=$(awk '/CapEff/ { print $2 }' /proc/self/status), no-new-privileges=$(awk '/NoNewPrivs/ { print $2 }' /proc/self/status)"
+          [ "$(id -u)" = 10001 ]
+          [ "$(awk '/CapEff/ { print $2 }' /proc/self/status)" = 0000000000000000 ]
+          [ "$(awk '/NoNewPrivs/ { print $2 }' /proc/self/status)" = 1 ]
+          for secret in demo_login demo_server investor_password gateway_token; do
+            [ -r "/run/atos/secrets/$secret" ]
+            [ "$(stat -c %a "/run/atos/secrets/$secret")" = 600 ]
+            [ "$(stat -c %u "/run/atos/secrets/$secret")" = 10001 ]
+          done
+          echo 'Dummy secrets staged privately; runtime privileges dropped.'
+          SCRIPT
+          chmod 755 "$dir/run.sh"
+          log="$RUNNER_TEMP/atos-secret-staging.log"
+          if docker run --rm --network none --tmpfs /run/atos:rw,noexec,nosuid,size=2m,mode=0700 \
+            --security-opt no-new-privileges --cap-drop ALL \
+            --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID \
+            --mount "type=bind,src=$dir/secrets/demo_login,dst=/run/secrets/demo_login,readonly" \
+            --mount "type=bind,src=$dir/secrets/demo_server,dst=/run/secrets/demo_server,readonly" \
+            --mount "type=bind,src=$dir/secrets/investor_password,dst=/run/secrets/investor_password,readonly" \
+            --mount "type=bind,src=$dir/secrets/gateway_token,dst=/run/secrets/gateway_token,readonly" \
+            --mount "type=bind,src=$dir/mt5setup.exe,dst=/installer/mt5setup.exe,readonly" \
+            --mount "type=bind,src=$dir/run.sh,dst=/opt/atos/run.sh,readonly" atos-mt5-demo >"$log" 2>&1; then
+            cat "$log"
+          else
+            message=$(tail -c 8000 "$log")
+            message=${message//'%'/'%25'}
+            message=${message//$'\r'/'%0D'}
+            message=${message//$'\n'/'%0A'}
+            echo "::error title=Secret staging smoke failed::$message"
+            cat "$log"
+            exit 1
+          fi
+      - name: Invalid installer must fail closed (no broker)
+        run: |
+          dir="$RUNNER_TEMP/atos-demo-ci"
+          log="$RUNNER_TEMP/atos-invalid-installer.log"
+          if timeout --kill-after=10s 180s docker run --rm --network none \
+            --tmpfs /run/atos:rw,noexec,nosuid,size=2m,mode=0700 \
+            --security-opt no-new-privileges --cap-drop ALL \
+            --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID \
+            --mount "type=bind,src=$dir/secrets/demo_login,dst=/run/secrets/demo_login,readonly" \
+            --mount "type=bind,src=$dir/secrets/demo_server,dst=/run/secrets/demo_server,readonly" \
+            --mount "type=bind,src=$dir/secrets/investor_password,dst=/run/secrets/investor_password,readonly" \
+            --mount "type=bind,src=$dir/secrets/gateway_token,dst=/run/secrets/gateway_token,readonly" \
+            --mount "type=bind,src=$dir/mt5setup.exe,dst=/installer/mt5setup.exe,readonly" \
+            atos-mt5-demo >"$log" 2>&1; then
+            echo '::error::A fake installer must not start the gateway'
+            exit 1
+          fi
+          if ! grep -q 'MT5 installation did not produce exactly one terminal' "$log" || grep -q 'dummy-only' "$log"; then
+            message=$(tail -c 8000 "$log")
+            message=${message//'%'/'%25'}
+            message=${message//$'\r'/'%0D'}
+            message=${message//$'\n'/'%0A'}
+            echo "::error title=Invalid installer smoke failed::$message"
+            exit 1
+          fi
+          echo 'Invalid installer safely rejected; no broker was contacted.'
+      - name: Validate Compose configuration
+        run: |
+          ATOS_MT5_SECRET_DIR="$RUNNER_TEMP/atos-demo-ci/secrets" \
+          ATOS_MT5_INSTALLER="$RUNNER_TEMP/atos-demo-ci/mt5setup.exe" \
+          docker compose -f docker/mt5-demo/compose.yaml config --quiet

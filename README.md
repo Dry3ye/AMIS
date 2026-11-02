@@ -4,8 +4,9 @@ A local-first, deterministic trading platform: an event-sourced kernel, a hypoth
 research protocol, and an AI research assistant that never places orders.
 
 > **Status: v0.1 — research platform, not a live trading system.**
-> The deterministic kernel is implemented and tested. Market-data ingestion and live venue
-> execution are not. See [What works today](#what-works-today).
+> The deterministic kernel is implemented and tested. A separate, experimental MT5 demo
+> monitor is read-only and has not yet been validated against XM. General market-data
+> ingestion and live venue execution are not implemented. See [What works today](#what-works-today).
 
 ---
 
@@ -21,6 +22,7 @@ AMIS/
 │   ├── execution/      # Venue adapters: SimulatedExchange, Mt5Adapter (contract only)
 │   ├── strat/          # Strategy modules (strat/statarb/pairs) + manifest
 │   ├── services/       # Use-case orchestration + persistence (BacktestService)
+│   ├── observability.py # Structured diagnostics + request context
 │   ├── db/             # SQLite connection factory, migrations, event store, repos
 │   ├── journal/        # Trade journal + FTS5 search
 │   ├── research/       # Metrics (expectancy, Sharpe, drawdown), synthetic harness
@@ -51,7 +53,8 @@ AMIS/
 | CLI (`atos db/dataset/run/backtest`) | ✅ implemented |
 | AI research assistant (LM Studio, prompt library, RAG) | ✅ implemented, needs a local model |
 | Web UI (overview, backtest, runs, journal, datasets) | ✅ implemented |
-| Market-data ingestion (`data/`) | ❌ not implemented — only synthetic bars |
+| Optional MT5 demo monitor | ⚠️ read-only prototype; simulated tests only, XM connection not yet validated |
+| Market-data ingestion (`data/`) | ❌ not implemented — backtests use synthetic bars |
 | Live MT5 execution | ⚠️ adapter contract + rejection stub only |
 | Authentication | ❌ absent — loopback-only by design (ADR-007) |
 | WebSocket run streaming | ❌ removed (was dead code); poll `/api/v1/runs/{id}` |
@@ -74,7 +77,7 @@ python -m venv .venv
 source .venv/bin/activate                             # Windows: .venv\Scripts\activate
 python -m pip install -r backend/requirements-dev.txt
 python -m pip install --no-deps -e backend
-uvicorn atos.main:app --app-dir backend --reload       # terminal 1
+uvicorn atos.main:app --app-dir backend --reload --no-access-log  # terminal 1
 cd frontend && npm ci && npm run dev                  # terminal 2
 ```
 
@@ -82,6 +85,35 @@ Windows one-shot runtime setup: `scripts\setup.bat`, then `scripts\run_prod.bat`
 That script installs the smaller runtime-only `backend/requirements.txt`; install
 `backend/requirements-dev.txt` as above to run the development checks.
 The API also serves the built SPA if `frontend/dist` exists.
+
+### Research dashboard
+
+The web UI provides an overview, backtest lab, run inspector, strategies,
+dataset registry and journal. The overview uses the latest 100 runs and up to
+200 recent journal entries. Its outcome chart shows **individual journalled
+run results**, not an account equity curve; performance figures are in research
+units. An empty database shows empty states rather than sample performance.
+Health is a snapshot; use **Refresh** to check again.
+
+Backtests currently use deterministic synthetic pairs, not live market data;
+the accepted seed does not change the current synthetic series. The run
+inspector retrieves the recorded event stream and displays its first 20 events,
+so inspecting very large runs can transfer a large response. Dataset registration
+stores metadata only. The UI and API do not provide authentication or live
+trading; keep them on loopback unless protected by an appropriate access layer.
+
+### Optional MT5 demo monitor
+
+An experimental, isolated Docker/Wine terminal and private gateway can show a
+**demo-only, read-only** MT5 snapshot of prices and positions. It has no order
+endpoint and does not enable the existing MT5 execution adapter. Only simulated
+MT5 objects have been used in local tests; the XM installation and connection
+still require validation on a Docker-capable host. Use a dedicated XM demo
+account with an **investor password**, never a live account or trading password.
+The UI and API remain unauthenticated even when the gateway is enabled.
+
+Read the [MT5 demo prototype guide](Documentation/MT5-Demo-Prototype.md) for
+safety limitations, secret handling, setup, and troubleshooting before use.
 
 ### Configuration
 
@@ -94,10 +126,13 @@ restart it after changing configuration. Empty environment values are ignored.
 |---|---|---|
 | `ATOS_DATA_DIR` | `<repo>/data` | Data and API-managed prompt directory |
 | `ATOS_DB_PATH` | `<data directory>/atos.db` | SQLite path; overrides `ATOS_DATA_DIR` for the database |
+| `ATOS_LOG_LEVEL` | `INFO` | ATOS diagnostic log threshold (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`) |
 | `ATOS_LM_BASE_URL` | `http://localhost:1234/v1` | LM Studio API URL; no embedded credentials, query, or fragment |
 | `ATOS_LM_MODEL` | `local-model` | Exact loaded model ID reported by LM Studio's `/models` |
 | `ATOS_LM_TIMEOUT` | `60` seconds | LM completion request timeout (0.1–600) |
 | `ATOS_LM_HEALTH_TIMEOUT` | `0.5` seconds | Per-operation LM readiness probe timeout (0.1–5) |
+| `ATOS_MT5_DEMO_GATEWAY_URL` | unset | Optional private gateway HTTP origin; only `127.0.0.1` is allowed |
+| `ATOS_MT5_DEMO_GATEWAY_TOKEN_FILE` | unset | Path to the local gateway token file, never the token itself |
 
 For Python callers, database precedence is explicit `db_file` > `ATOS_DB_PATH` >
 `data_dir/atos.db`. Paths expand `~`; relative paths resolve from the **process
@@ -116,6 +151,46 @@ Git ignore rules to avoid committing databases or research prompts.
 
 The application has no authentication. Keep the API bound to loopback unless
 it is protected by an appropriate access layer.
+
+### Diagnostics and request IDs
+
+The API and CLI emit ATOS diagnostic events as one JSON object per line on
+**stderr**; CLI command results remain on stdout. `ATOS_LOG_LEVEL` is
+case-insensitive and defaults to `INFO`; use `WARNING` or higher to suppress
+successful command and request diagnostics. The application configures only the
+`atos` logger, not the root logger; an existing handler on `atos` takes
+precedence when embedding the app.
+
+Every HTTP response, including errors, has a server-generated `X-Request-ID`.
+A supplied request ID is ignored, and the ID is for correlation—not identity or
+authentication. Application code can read `request.state.request_id` or call
+`atos.observability.get_request_id()` in the request context. Request events
+include the method, matched route template, status and duration, not the raw
+path, query string, body, headers or client address. Unexpected-error and journal-failure events include the exception type,
+not its text or traceback. These are rules for the ATOS events, not a general
+redaction system: custom messages, CLI result output, reverse proxies, and
+third-party/ASGI-server logs can still contain sensitive information. Uvicorn
+may also print unhandled exception tracebacks, including startup configuration
+failures before ATOS logging is initialized. The supplied launchers disable
+Uvicorn's separate access log to avoid recording raw request URLs; configure
+other servers and log sinks separately.
+
+### SQLite connection ownership
+
+Repository, journal and RAG operations use a fresh SQLite connection for each
+operation. The connection commits on success, rolls back on error, and is then
+closed; existing multi-statement operations retain their transaction boundaries.
+Connections use WAL, foreign keys and a five-second busy timeout. The health
+probe instead uses a short-timeout, read-only connection.
+
+Library callers can use `atos.db.connection.managed_connection(path)` as a
+context manager for the same transaction-and-close behavior. The lower-level
+`connect(path)` returns an owned handle that the caller must close: Python's
+`with connection:` alone commits or rolls back but does **not** close it.
+`EventStore` deliberately reuses a connection within a run; use it as a context
+manager or call `close()`, and do not share one store across threads. There is
+no global pool or per-request connection reuse; those remain to be evaluated
+against real workloads and SQLite's transaction/thread constraints.
 
 ### Quality gates and dependency locks
 

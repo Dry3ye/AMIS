@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import argparse
+import logging
 from pathlib import Path
 from typing import cast
 
-from atos.config import current_settings
+from atos.config import LoggingSettings, current_settings
 from atos.db.migrate import migrate
 from atos.db.repository import DatasetRepository, RunRepository
+from atos.observability import configure_logging
 from atos.services.backtest import BacktestService
+
+# ``python -m atos.cli`` executes this module as ``__main__``; keep the logger
+# under the configured package namespace for both entrypoint styles.
+logger = logging.getLogger("atos.cli")
 
 
 def _db_path(args: argparse.Namespace) -> Path:
@@ -121,7 +127,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return cast(int, args.func(args))
+    configure_logging(LoggingSettings().log_level)
+    try:
+        code = cast(int, args.func(args))
+    except Exception as exc:
+        logger.error(
+            "cli.command_failed", extra={"command": args.command, "error_type": type(exc).__name__}
+        )
+        raise
+    logger.log(
+        logging.INFO if code == 0 else logging.WARNING,
+        "cli.command_completed",
+        extra={"command": args.command, "exit_code": code},
+    )
+    return code
 
 
 if __name__ == "__main__":

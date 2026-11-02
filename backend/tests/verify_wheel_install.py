@@ -7,16 +7,19 @@ assets and broken distribution metadata that editable installs can hide.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import atos
 from atos.ai.prompts.library import PromptLibrary
+from atos.db.connection import managed_connection
 from atos.db.migrate import MIGRATIONS_DIR
 from atos.services.health import LMStudioHealth
 from fastapi.testclient import TestClient
@@ -67,12 +70,23 @@ def main() -> None:
             env=env,
         )
         assert f"version {expected_version}" in result.stdout
-        with sqlite3.connect(db_path) as conn:
+        diagnostic = json.loads(result.stderr)
+        assert diagnostic["event"] == "cli.command_completed"
+        assert diagnostic["command"] == "db"
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
             assert {"schema_version", "event_log", "runs", "journal_entries"} <= tables
             assert conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == (
                 expected_version
             )
+        with managed_connection(db_path) as managed:
+            assert managed.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        try:
+            managed.execute("SELECT 1")
+        except sqlite3.ProgrammingError:
+            pass  # The installed connection manager closed its handle.
+        else:
+            raise AssertionError("Managed SQLite connection was not closed")
 
         for name in list(os.environ):
             if name.upper().startswith("ATOS_"):
@@ -92,6 +106,7 @@ def main() -> None:
         ):
             health = client.get("/api/v1/health")
             assert health.status_code == 200
+            assert len(health.headers["x-request-id"]) == 32
             assert health.json()["database"] == str(db_path)
             assert health.json()["checks"]["migrations"]["status"] == "ready"
             backtest = client.post("/api/v1/backtest", json={"n_flat": 180})
@@ -111,6 +126,17 @@ def main() -> None:
                 assert assistant.prompts.get("hypothesis_critique") is not None
             finally:
                 assistant.lm.close()
+
+        cli = Path(sys.executable).with_name("atos.exe" if os.name == "nt" else "atos")
+        listed = subprocess.run(
+            [str(cli), "run", "list", "--db-path", str(db_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        assert run_id in listed.stdout
+        assert json.loads(listed.stderr)["event"] == "cli.command_completed"
 
     print(f"Installed wheel smoke test passed: {installed}")
 

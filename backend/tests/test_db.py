@@ -1,6 +1,7 @@
 """SQLite persistence tests (ADR-007)."""
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ from atos.events.types import IntentCreatedEvent, MarketDataEvent
 def test_migration_creates_event_log(tmp_path: Path) -> None:
     db = tmp_path / "test.db"
     migrate(db)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         tables = {
             row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
@@ -32,7 +33,7 @@ def test_migration_is_idempotent(tmp_path: Path) -> None:
     db = tmp_path / "test.db"
     migrate(db)
     migrate(db)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         rows = conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()
         assert rows[0] == 3
 
@@ -55,7 +56,7 @@ def test_migrations_are_applied_in_numeric_not_filename_order(
     assert migration_versions() == [1, 2, 10]
     db = tmp_path / "test.db"
     migrate(db)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         assert [row[0] for row in conn.execute("SELECT value FROM ordering")] == [1, 2, 10]
 
 
@@ -76,7 +77,7 @@ def test_migration_rejects_duplicate_versions(
 def test_migration_rejects_unknown_versions_before_applying_missing_scripts(tmp_path: Path) -> None:
     db = tmp_path / "test.db"
     migrate(db)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("DELETE FROM schema_version WHERE version = 3")
         conn.execute("INSERT INTO schema_version VALUES (999, 'future')")
         conn.execute("CREATE TABLE preserved_data (value TEXT)")
@@ -84,7 +85,7 @@ def test_migration_rejects_unknown_versions_before_applying_missing_scripts(tmp_
 
     with pytest.raises(RuntimeError, match="unknown migration versions.*999"):
         migrate(db)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         assert {row[0] for row in conn.execute("SELECT version FROM schema_version")} == {1, 2, 999}
         assert conn.execute("SELECT value FROM preserved_data").fetchone() == ("keep",)
 
@@ -92,11 +93,11 @@ def test_migration_rejects_unknown_versions_before_applying_missing_scripts(tmp_
 def test_migration_rejects_gaps_before_applying_older_scripts(tmp_path: Path) -> None:
     db = tmp_path / "test.db"
     migrate(db)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("DELETE FROM schema_version WHERE version = 2")
     with pytest.raises(RuntimeError, match="out-of-order migration history"):
         migrate(db)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         assert {row[0] for row in conn.execute("SELECT version FROM schema_version")} == {1, 3}
 
 
@@ -108,14 +109,14 @@ def test_migration_rejects_invalid_version_table(
     tmp_path: Path, version_type: str, versions: list, message: str
 ) -> None:
     db = tmp_path / "test.db"
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute(f"CREATE TABLE schema_version (version {version_type}, applied_at TEXT)")
         conn.executemany(
             "INSERT INTO schema_version VALUES (?, 'test')", [(version,) for version in versions]
         )
     with pytest.raises(RuntimeError, match=message):
         migrate(db)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         assert [row[0] for row in conn.execute("SELECT version FROM schema_version")] == versions
 
 
@@ -133,23 +134,23 @@ def test_migration_fails_before_creating_db_if_scripts_are_missing(
 def test_event_store_append_and_replay(tmp_path: Path) -> None:
     db = tmp_path / "test.db"
     migrate(db)
-    store = EventStore(db)
-    evt = IntentCreatedEvent(aggregate_id="int.a", payload={"strategy": "strat.statarb.pairs"})
-    seq = store.append(evt)
-    assert seq == 1
-    stream = store.replay()
-    assert len(stream) == 1
-    assert stream[0].event_type == "intent.created"
-    assert stream[0].payload["strategy"] == "strat.statarb.pairs"
+    with EventStore(db) as store:
+        evt = IntentCreatedEvent(aggregate_id="int.a", payload={"strategy": "strat.statarb.pairs"})
+        seq = store.append(evt)
+        assert seq == 1
+        stream = store.replay()
+        assert len(stream) == 1
+        assert stream[0].event_type == "intent.created"
+        assert stream[0].payload["strategy"] == "strat.statarb.pairs"
 
 
 def test_event_store_by_aggregate_and_ordering(tmp_path: Path) -> None:
     db = tmp_path / "test.db"
     migrate(db)
-    store = EventStore(db)
-    store.append(MarketDataEvent(aggregate_id="BTCUSDT", payload={"open": 1.0}))
-    store.append(MarketDataEvent(aggregate_id="ETHUSDT", payload={"open": 2.0}))
-    store.append(MarketDataEvent(aggregate_id="BTCUSDT", payload={"open": 3.0}))
-    btc = store.events_by_aggregate("BTCUSDT")
-    assert [e.payload["open"] for e in btc] == [1.0, 3.0]
-    assert store.count() == 3
+    with EventStore(db) as store:
+        store.append(MarketDataEvent(aggregate_id="BTCUSDT", payload={"open": 1.0}))
+        store.append(MarketDataEvent(aggregate_id="ETHUSDT", payload={"open": 2.0}))
+        store.append(MarketDataEvent(aggregate_id="BTCUSDT", payload={"open": 3.0}))
+        btc = store.events_by_aggregate("BTCUSDT")
+        assert [e.payload["open"] for e in btc] == [1.0, 3.0]
+        assert store.count() == 3

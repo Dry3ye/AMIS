@@ -84,7 +84,7 @@ def test_missing_database_is_not_created_and_legacy_alias_matches(client, tmp_pa
 
 
 def test_pending_migration_is_reported_without_applying_it(client, settings: Settings) -> None:
-    with sqlite3.connect(settings.db_path) as conn:
+    with closing(sqlite3.connect(settings.db_path)) as conn, conn:
         conn.execute("DELETE FROM schema_version WHERE version = 3")
     response = client.get("/api/v1/health")
     assert response.status_code == 503
@@ -92,13 +92,13 @@ def test_pending_migration_is_reported_without_applying_it(client, settings: Set
     assert checks["database"]["status"] == "ready"
     assert checks["migrations"]["status"] == "pending"
     assert checks["migrations"]["pending"] == [3]
-    with sqlite3.connect(settings.db_path) as conn:
+    with closing(sqlite3.connect(settings.db_path)) as conn, conn:
         versions = [row[0] for row in conn.execute("SELECT version FROM schema_version")]
     assert versions == [1, 2]
 
 
 def test_unexpected_migration_is_incompatible(client, settings: Settings) -> None:
-    with sqlite3.connect(settings.db_path) as conn:
+    with closing(sqlite3.connect(settings.db_path)) as conn, conn:
         conn.execute("INSERT INTO schema_version VALUES (999, 'test')")
     response = client.get("/api/v1/health")
     assert response.status_code == 503
@@ -107,7 +107,7 @@ def test_unexpected_migration_is_incompatible(client, settings: Settings) -> Non
 
 
 def test_out_of_order_migration_history_is_incompatible(client, settings: Settings) -> None:
-    with sqlite3.connect(settings.db_path) as conn:
+    with closing(sqlite3.connect(settings.db_path)) as conn, conn:
         conn.execute("DELETE FROM schema_version WHERE version = 2")
     response = client.get("/api/v1/health")
     migrations = response.json()["checks"]["migrations"]
@@ -117,14 +117,14 @@ def test_out_of_order_migration_history_is_incompatible(client, settings: Settin
 
 
 def test_missing_table_is_reported_even_if_versions_match(client, settings: Settings) -> None:
-    with sqlite3.connect(settings.db_path) as conn:
+    with closing(sqlite3.connect(settings.db_path)) as conn, conn:
         conn.execute("DROP TABLE documents")
     response = client.get("/api/v1/health")
     assert response.status_code == 503
     migrations = response.json()["checks"]["migrations"]
     assert migrations["status"] == "incomplete"
     assert migrations["missing_tables"] == ["documents"]
-    with sqlite3.connect(settings.db_path) as conn:
+    with closing(sqlite3.connect(settings.db_path)) as conn, conn:
         assert (
             conn.execute("SELECT name FROM sqlite_master WHERE name='documents'").fetchone() is None
         )
@@ -180,7 +180,7 @@ def test_corrupt_database_is_unavailable_without_rewriting_it(tmp_path: Path) ->
 
 def test_invalid_migration_version_is_unavailable(tmp_path: Path) -> None:
     db = tmp_path / "invalid-version.db"
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("CREATE TABLE schema_version (version TEXT)")
         conn.execute("INSERT INTO schema_version VALUES ('not-a-version')")
     database, migrations = check_database(db)

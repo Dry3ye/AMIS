@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from atos.db.connection import connect
+from atos.db.connection import managed_connection
 from atos.db.migrate import migrate
 
 _JSON_COLUMNS = ("ai_review", "ai_summary", "tags")
@@ -108,7 +108,7 @@ class JournalStore:
 
     def _ensure_fts(self) -> None:
         """Create the FTS5 index and its sync trigger if the module exists."""
-        with connect(self.db_path) as conn:
+        with managed_connection(self.db_path) as conn:
             try:
                 conn.execute(
                     """
@@ -212,11 +212,11 @@ class JournalStore:
         )
 
     def add_trade(self, entry: TradeJournalEntry) -> None:
-        with connect(self.db_path) as conn:
+        with managed_connection(self.db_path) as conn:
             self._insert_trade(conn, entry)
 
     def add_run(self, entry: RunJournalEntry) -> None:
-        with connect(self.db_path) as conn:
+        with managed_connection(self.db_path) as conn:
             self._insert_run(conn, entry)
 
     def replace_for_run(
@@ -226,7 +226,7 @@ class JournalStore:
         run_entry: RunJournalEntry | None = None,
     ) -> None:
         """Atomically replace all journal entries for a run (idempotent generation)."""
-        with connect(self.db_path) as conn:
+        with managed_connection(self.db_path) as conn:
             conn.execute("DELETE FROM journal_entries WHERE run_id = ?", (run_id,))
             for trade in trades:
                 self._insert_trade(conn, trade)
@@ -234,12 +234,12 @@ class JournalStore:
                 self._insert_run(conn, run_entry)
 
     def delete_by_run(self, run_id: str) -> int:
-        with connect(self.db_path) as conn:
+        with managed_connection(self.db_path) as conn:
             cur = conn.execute("DELETE FROM journal_entries WHERE run_id = ?", (run_id,))
             return cur.rowcount
 
     def _query(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-        with connect(self.db_path, row_factory=sqlite3.Row) as conn:
+        with managed_connection(self.db_path, row_factory=sqlite3.Row) as conn:
             rows = conn.execute(sql, params).fetchall()
         return [_decode_row(row) for row in rows]
 

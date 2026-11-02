@@ -1180,3 +1180,80 @@ Phase B still includes structured/request-ID logging and evaluating justified
 connection reuse. The API remains unauthenticated and research-only; live MT5
 execution, real market-data ingestion, authentication, and WebSocket streaming
 are not implemented.
+
+---
+
+# APPENDIX F — PHASE B OBSERVABILITY INCREMENT (2026-10-31)
+
+This increment addresses request correlation and structured diagnostics without
+claiming Phase B or live-trading readiness is complete.
+
+- Each HTTP response gets a fresh server-generated `X-Request-ID`; incoming IDs
+  are ignored. A pure ASGI wrapper sits outside FastAPI's server-error handler so
+  even unhandled `500` responses receive the header. Context follows concurrent
+  async tasks, synchronous AnyIO worker-thread routes and response background
+  tasks, and is reset after each request. It is a correlation ID, not identity
+  or authentication.
+- API and CLI diagnostics use stdlib JSON-lines logging on stderr, with a
+  validated `ATOS_LOG_LEVEL`. Setup is idempotent, avoids modifying the root
+  logger, and respects an existing `atos` handler. CLI results intentionally
+  remain on stdout: replacing those user-facing `print` calls with logger calls
+  would change the established CLI contract. Failures and exit codes are
+  emitted separately as structured diagnostics.
+- The new HTTP event records the method, matched route template, response status,
+  duration and request ID; it does not record the raw path, query, body, headers
+  or client address. Startup and exception events exclude DB paths, exception
+  messages and tracebacks. This is **not** blanket redaction: arbitrary custom
+  messages, CLI result output, reverse proxies and third-party/server logs can
+  still contain sensitive information. Uvicorn can log unhandled tracebacks. The
+  supplied launchers disable its separate raw-URL access log; other deployments
+  must configure their own log sinks and access logs.
+- Local `make check` passed 206 backend tests at 89.83% coverage, eight frontend
+  tests, Ruff, mypy, lock/export verification and the frontend build. A wheel
+  built from the sdist passed the isolated runtime smoke, including CLI JSON and
+  API request IDs; minimum declared FastAPI, HTTPX, Pydantic and settings
+  versions also passed an API/configuration smoke. A real Uvicorn run checked
+  200/422/404 request IDs and
+  confirmed the ATOS events omitted test query/header/path secrets. `npm audit`
+  found no known vulnerabilities at that time. The Starlette TestClient warning
+  remains; Windows has not been independently verified.
+
+Connection reuse/pooling remains to be evaluated, as do other later roadmap
+items. The API is unauthenticated, market-data ingestion and live execution are
+unimplemented, and the system remains research-only.
+
+---
+
+# APPENDIX G — PHASE B SQLITE LIFECYCLE INCREMENT (2026-10-31)
+
+This increment fixes connection ownership without claiming Phase B, pooling, or
+live-trading readiness is complete. Python's SQLite connection context manager
+commits or rolls back but does **not** close the connection; repository, journal
+and RAG operations previously relied on garbage collection to release handles.
+
+- `managed_connection` applies the existing factory pragmas, retains SQLite's
+  transaction-context semantics and closes the handle on success, body failure
+  or commit failure. The factory also closes a newly opened connection if pragma
+  or row-factory initialization fails. Raw `connect` callers own the handle.
+- Repository, journal and RAG operations now use this manager without changing
+  their transaction boundaries. Journal replacement and RAG batch insertion
+  remain atomic; note ingestion retains its prior per-chunk transactions.
+  Migration already explicitly closed its handle. Readiness continues to use its
+  own short-timeout, read-only connection.
+- `EventStore` still lazily reuses one connection per store/run, with one
+  transaction per append and `BEGIN IMMEDIATE` for sequence allocation. Its
+  caller must close it, normally via the context manager. SQLite's default
+  same-thread restriction remains in force; a store is not shared across
+  threads. Tests exercise independent concurrent writers and repository calls.
+- Local `make check` passed 227 backend tests at 90.77% coverage, eight frontend
+  tests, Ruff, mypy, lock/export verification and the frontend build. The
+  concurrent writer tests passed 12 consecutive runs. A wheel built from the
+  sdist passed an isolated runtime smoke, including managed-handle closure.
+  The Starlette TestClient warning remains. Windows has not been independently
+  verified for this increment.
+- No global pool or request-scoped reuse has been added. Their value needs a
+  representative workload, contention/latency measurements and a design for
+  thread ownership, transaction isolation and cleanup; closing the last WAL
+  connection can also introduce checkpoint overhead. Those are future work, as
+  are other later roadmap items. The system remains research-only and
+  unauthenticated; live MT5 execution and real market-data ingestion are absent.

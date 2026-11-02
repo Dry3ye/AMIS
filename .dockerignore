@@ -1,0 +1,16 @@
+# The only current image is the demo gateway. Do not send research data,
+# credentials, the broker installer, or unrelated application files to Docker.
+*
+!backend/
+backend/*
+!backend/atos/
+backend/atos/*
+!backend/atos/mt5_demo_gateway.py
+!docker/
+docker/*
+!docker/mt5-demo/
+docker/mt5-demo/*
+!docker/mt5-demo/Dockerfile
+!docker/mt5-demo/entrypoint.sh
+!docker/mt5-demo/run.sh
+!docker/mt5-demo/requirements-win.txt
