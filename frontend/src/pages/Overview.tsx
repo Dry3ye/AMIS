@@ -138,7 +138,6 @@ export function Overview() {
           <HealthLine label="Core readiness" status={health.data?.status} />
           <HealthLine label="Database" status={health.data?.checks?.database?.status} />
           <HealthLine label="Migrations" status={health.data?.checks?.migrations?.status} />
-          <HealthLine label="LM Studio" status={health.data?.checks?.lm_studio?.status} optional />
         </div>}
         <div className="health-footer"><span><Database size={14} aria-hidden="true" /> LOCAL-FIRST STORAGE</span><Link to="/settings">Details <ArrowUpRight size={13} aria-hidden="true" /></Link></div>
       </section>

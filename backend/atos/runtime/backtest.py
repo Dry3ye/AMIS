@@ -29,11 +29,13 @@ class BacktestRuntime(Runtime):
         runs: RunRepository | None = None,
         run_id: str | None = None,
         dataset_id: str | None = None,
+        dataset_ids: list[str] | None = None,
         strategy_name: str | None = None,
     ) -> None:
         self.bars = list(bars)
         self.runs = runs
         self.dataset_id = dataset_id
+        self.dataset_ids = list(dataset_ids or ([dataset_id] if dataset_id else []))
         self.strategy_name = strategy_name or strategy.__name__
         self.completed_run: dict[str, Any] | None = None
         super().__init__(
@@ -57,6 +59,7 @@ class BacktestRuntime(Runtime):
                 self.strategy_name,
                 dataset_id=self.dataset_id,
                 run_id=self.run_id,
+                metadata={"dataset_ids": self.dataset_ids} if self.dataset_ids else None,
             )
             self.run_id = row["run_id"]
         try:

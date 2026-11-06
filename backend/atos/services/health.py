@@ -1,29 +1,28 @@
-"""Non-mutating readiness checks for the core database and optional LM Studio.
-
-A healthy core does not require an AI server. The checks do not migrate or
-create a database and never invoke an LLM completion.
-"""
+"""Non-mutating readiness checks for the core database and schema."""
 
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from time import monotonic
 from typing import Literal
-
-import httpx
 
 from atos.config import Settings
 from atos.db.migrate import migration_versions
 
 _REQUIRED_TABLES = frozenset(
-    {"schema_version", "event_log", "datasets", "runs", "journal_entries", "documents"}
+    {
+        "schema_version",
+        "event_log",
+        "datasets",
+        "runs",
+        "journal_entries",
+        "documents",
+        "market_bars",
+    }
 )
-_MAX_LM_RESPONSE_BYTES = 1_048_576
 
 
 @dataclass(frozen=True)
@@ -42,17 +41,9 @@ class MigrationHealth:
 
 
 @dataclass(frozen=True)
-class LMStudioHealth:
-    status: Literal["ready", "unavailable", "no_models", "model_not_loaded", "invalid_response"]
-    model: str
-    required: bool = False
-
-
-@dataclass(frozen=True)
 class HealthReport:
     database: DatabaseHealth
     migrations: MigrationHealth
-    lm_studio: LMStudioHealth
 
     @property
     def core_ready(self) -> bool:
@@ -135,57 +126,7 @@ def check_database(db_path: Path) -> tuple[DatabaseHealth, MigrationHealth]:
     )
 
 
-def check_lm_studio(
-    settings: Settings, *, transport: httpx.BaseTransport | None = None
-) -> LMStudioHealth:
-    """Check the configured model via GET /models with a bounded timeout."""
-    model = settings.lm_model
-    deadline = monotonic() + settings.lm_health_timeout
-    try:
-        with (
-            httpx.Client(
-                base_url=f"{str(settings.lm_base_url).rstrip('/')}/",
-                timeout=settings.lm_health_timeout,
-                transport=transport,
-                trust_env=False,
-            ) as client,
-            client.stream("GET", "models", headers={"Accept-Encoding": "identity"}) as response,
-        ):
-            response.raise_for_status()
-            # Request identity encoding and reject compressed responses instead
-            # of risking unbounded decompression while checking a status.
-            if response.headers.get("content-encoding", "identity").lower() not in ("", "identity"):
-                return LMStudioHealth("invalid_response", model)
-            body = bytearray()
-            for chunk in response.iter_bytes():
-                # httpx's read timeout is per operation; also stop a peer that
-                # continuously trickles data just within that timeout.
-                if monotonic() > deadline:
-                    return LMStudioHealth("unavailable", model)
-                if len(body) + len(chunk) > _MAX_LM_RESPONSE_BYTES:
-                    return LMStudioHealth("invalid_response", model)
-                body.extend(chunk)
-    except httpx.HTTPError:
-        return LMStudioHealth("unavailable", model)
-
-    try:
-        payload = json.loads(body)
-    except (UnicodeDecodeError, ValueError, RecursionError):
-        return LMStudioHealth("invalid_response", model)
-    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
-        return LMStudioHealth("invalid_response", model)
-    entries = payload["data"]
-    if any(not isinstance(item, dict) or not isinstance(item.get("id"), str) for item in entries):
-        return LMStudioHealth("invalid_response", model)
-    models = {item["id"] for item in entries}
-    if not models:
-        return LMStudioHealth("no_models", model)
-    if model not in models:
-        return LMStudioHealth("model_not_loaded", model)
-    return LMStudioHealth("ready", model)
-
-
 def check_health(settings: Settings) -> HealthReport:
-    """Collect core readiness plus the optional AI component's status."""
+    """Collect core database and migration readiness."""
     database, migrations = check_database(settings.db_path)
-    return HealthReport(database, migrations, check_lm_studio(settings))
+    return HealthReport(database, migrations)

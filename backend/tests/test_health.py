@@ -1,28 +1,21 @@
-"""Readiness checks are non-mutating, bounded, and independent of optional AI."""
+"""Core readiness checks are non-mutating and do not create or migrate databases."""
 
 from __future__ import annotations
 
 import os
 import sqlite3
-import threading
 from contextlib import closing
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Annotated, Any
 
-import httpx
 import pytest
-from atos.ai import ATOSAI, LMStudioConfig, create_atos_ai
-from atos.api.deps import get_atos_ai, get_settings
+from atos.api.deps import get_settings
 from atos.config import Settings
 from atos.db.migrate import migrate
 from atos.main import app
-from atos.services.health import LMStudioHealth, check_database, check_lm_studio
-from fastapi import Depends, FastAPI
-from fastapi.testclient import TestClient
+from atos.services.health import check_database
 
 
-def test_health_reports_core_readiness_and_optional_ai(client) -> None:
+def test_health_reports_core_readiness(client) -> None:
     response = client.get("/api/v1/health")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
@@ -31,16 +24,11 @@ def test_health_reports_core_readiness_and_optional_ai(client) -> None:
     assert data["checks"]["database"]["status"] == "ready"
     assert data["checks"]["migrations"] == {
         "status": "ready",
-        "expected": [1, 2, 3],
-        "applied": [1, 2, 3],
+        "expected": [1, 2, 3, 4],
+        "applied": [1, 2, 3, 4],
         "pending": [],
         "unexpected": [],
         "missing_tables": [],
-    }
-    assert data["checks"]["lm_studio"] == {
-        "status": "unavailable",
-        "model": "local-model",
-        "required": False,
     }
 
 
@@ -51,18 +39,6 @@ def test_openapi_documents_health_503_readiness_body(client) -> None:
         "#/components/schemas/HealthResponse"
     )
     assert "/api/health" not in schema["paths"]
-
-
-def test_healthy_lm_status_is_exposed_by_the_endpoint(
-    client, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(
-        "atos.services.health.check_lm_studio",
-        lambda current: LMStudioHealth("ready", current.lm_model),
-    )
-    response = client.get("/api/v1/health")
-    assert response.status_code == 200
-    assert response.json()["checks"]["lm_studio"]["status"] == "ready"
 
 
 def test_missing_database_is_not_created_and_legacy_alias_matches(client, tmp_path: Path) -> None:
@@ -85,16 +61,16 @@ def test_missing_database_is_not_created_and_legacy_alias_matches(client, tmp_pa
 
 def test_pending_migration_is_reported_without_applying_it(client, settings: Settings) -> None:
     with closing(sqlite3.connect(settings.db_path)) as conn, conn:
-        conn.execute("DELETE FROM schema_version WHERE version = 3")
+        conn.execute("DELETE FROM schema_version WHERE version = 4")
     response = client.get("/api/v1/health")
     assert response.status_code == 503
     checks = response.json()["checks"]
     assert checks["database"]["status"] == "ready"
     assert checks["migrations"]["status"] == "pending"
-    assert checks["migrations"]["pending"] == [3]
+    assert checks["migrations"]["pending"] == [4]
     with closing(sqlite3.connect(settings.db_path)) as conn, conn:
         versions = [row[0] for row in conn.execute("SELECT version FROM schema_version")]
-    assert versions == [1, 2]
+    assert versions == [1, 2, 3]
 
 
 def test_unexpected_migration_is_incompatible(client, settings: Settings) -> None:
@@ -166,7 +142,7 @@ def test_existing_database_with_special_characters_in_path(tmp_path: Path) -> No
     migrate(db)
     database, migrations = check_database(db)
     assert database.status == migrations.status == "ready"
-    assert migrations.expected == migrations.applied == (1, 2, 3)
+    assert migrations.expected == migrations.applied == (1, 2, 3, 4)
 
 
 def test_corrupt_database_is_unavailable_without_rewriting_it(tmp_path: Path) -> None:
@@ -222,230 +198,3 @@ def test_unwritable_existing_sqlite_sidecar_is_unavailable(
     monkeypatch.setattr("atos.services.health.os.access", access)
     database, migrations = check_database(db)
     assert database.status == migrations.status == "unavailable"
-
-
-@pytest.mark.parametrize(
-    ("payload", "expected"),
-    [
-        ({"data": [{"id": "model-a"}]}, "ready"),
-        ({"data": []}, "no_models"),
-        ({"data": [{"id": "different"}]}, "model_not_loaded"),
-        ({"data": [{}]}, "invalid_response"),
-        ({"models": []}, "invalid_response"),
-    ],
-)
-def test_lm_probe_checks_configured_model(
-    tmp_path: Path, payload: dict[str, Any], expected: str
-) -> None:
-    settings = Settings(
-        data_dir=tmp_path,
-        lm_base_url="http://studio.test:1234/v1",  # type: ignore[arg-type]
-        lm_model="model-a",
-        lm_health_timeout=0.25,
-    )
-    requests: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return httpx.Response(200, json=payload)
-
-    result = check_lm_studio(settings, transport=httpx.MockTransport(handler))
-    assert result.status == expected
-    assert result.model == "model-a"
-    assert result.required is False
-    assert len(requests) == 1
-    assert requests[0].method == "GET"
-    assert str(requests[0].url) == "http://studio.test:1234/v1/models"
-    assert requests[0].headers["accept-encoding"] == "identity"
-    assert requests[0].extensions["timeout"]["read"] == 0.25
-
-
-@pytest.mark.parametrize("content", [b"x" * 1_048_577, b"[" * 1_200 + b"]" * 1_200])
-def test_lm_probe_rejects_oversized_or_deeply_nested_response(
-    tmp_path: Path, content: bytes
-) -> None:
-    settings = Settings(data_dir=tmp_path)
-    transport = httpx.MockTransport(lambda request: httpx.Response(200, content=content))
-    assert check_lm_studio(settings, transport=transport).status == "invalid_response"
-
-
-def test_lm_probe_rejects_compressed_response(tmp_path: Path) -> None:
-    transport = httpx.MockTransport(
-        lambda request: httpx.Response(
-            200, headers={"content-encoding": "gzip"}, stream=httpx.ByteStream(b"compressed")
-        )
-    )
-    assert check_lm_studio(Settings(data_dir=tmp_path), transport=transport).status == (
-        "invalid_response"
-    )
-
-
-def test_lm_probe_stops_a_slow_trickling_response(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    class SlowStream(httpx.SyncByteStream):
-        closed = False
-
-        def __iter__(self):
-            yield b'{"data":'
-            yield b"[]}"
-
-        def close(self) -> None:
-            self.closed = True
-
-    stream = SlowStream()
-    clock = iter([100.0, 100.25, 101.0])
-    monkeypatch.setattr("atos.services.health.monotonic", lambda: next(clock))
-    transport = httpx.MockTransport(lambda request: httpx.Response(200, stream=stream))
-    result = check_lm_studio(Settings(data_dir=tmp_path), transport=transport)
-    assert result.status == "unavailable"
-    assert stream.closed
-
-
-@pytest.mark.parametrize("failure", ["connect", "timeout", "http", "redirect", "json"])
-def test_lm_probe_handles_failure_without_exposing_exception(tmp_path: Path, failure: str) -> None:
-    settings = Settings(data_dir=tmp_path)
-    requests: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        if failure == "connect":
-            raise httpx.ConnectError("private server detail", request=request)
-        if failure == "timeout":
-            raise httpx.ReadTimeout("timeout", request=request)
-        if failure == "http":
-            return httpx.Response(500, text="private server detail")
-        if failure == "redirect":
-            return httpx.Response(302, headers={"location": "http://other.test/models"})
-        return httpx.Response(200, text="not json")
-
-    result = check_lm_studio(settings, transport=httpx.MockTransport(handler))
-    assert result.status == ("invalid_response" if failure == "json" else "unavailable")
-    assert len(requests) == 1
-    assert "private" not in repr(result)
-
-
-def test_endpoint_probes_configured_lm_server_over_loopback(
-    client, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    paths: list[str] = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802 -- stdlib handler method
-            paths.append(self.path)
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(b'{"data": [{"id": "integration-model"}]}')
-
-        def log_message(self, format: str, *args: Any) -> None:
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
-    thread.start()
-    try:
-        monkeypatch.setenv("ATOS_LM_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
-        monkeypatch.setenv("ATOS_LM_MODEL", "integration-model")
-        # Replace the shared client's offline stub with the real probe.
-        monkeypatch.setattr("atos.services.health.check_lm_studio", check_lm_studio)
-        get_settings.cache_clear()
-        response = client.get("/api/v1/health")
-        assert response.status_code == 200
-        assert response.json()["checks"]["lm_studio"] == {
-            "status": "ready",
-            "model": "integration-model",
-            "required": False,
-        }
-        assert paths == ["/v1/models"]
-    finally:
-        server.shutdown()
-        thread.join(timeout=2)
-        server.server_close()
-        get_settings.cache_clear()
-
-
-def test_ai_factory_honours_environment_for_default_lm_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("ATOS_LM_BASE_URL", "http://localhost:4321/v1")
-    monkeypatch.setenv("ATOS_LM_MODEL", "configured-model")
-    monkeypatch.setenv("ATOS_LM_TIMEOUT", "9")
-    assistant = create_atos_ai(prompts_root=tmp_path / "prompts", rag_db=tmp_path / "rag.db")
-    try:
-        assert assistant.lm.config.base_url == "http://localhost:4321/v1"
-        assert assistant.lm.config.model == "configured-model"
-        assert assistant.lm.config.timeout == 9
-    finally:
-        assistant.lm.close()
-
-
-def test_ai_factory_explicit_lm_config_takes_precedence(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("ATOS_LM_BASE_URL", "not a valid url")
-    config = LMStudioConfig(base_url="http://localhost:5555/v1", model="explicit")
-    assistant = create_atos_ai(
-        prompts_root=tmp_path / "prompts", rag_db=tmp_path / "rag.db", lm_config=config
-    )
-    try:
-        assert assistant.lm.config == config
-    finally:
-        assistant.lm.close()
-
-
-def test_ai_dependency_uses_configured_model_and_isolated_storage(tmp_path: Path) -> None:
-    data_dir = tmp_path / "data"
-    db_path = tmp_path / "custom.db"
-    settings = Settings(
-        data_dir=data_dir,
-        db_file=db_path,
-        lm_base_url="http://127.0.0.1:1235/v1",  # type: ignore[arg-type]
-        lm_model="my-model",
-        lm_timeout=7,
-    )
-    test_app = FastAPI()
-    test_app.dependency_overrides[get_settings] = lambda: settings
-    assistants: list[ATOSAI] = []
-
-    @test_app.get("/assistant")
-    def assistant_info(assistant: Annotated[ATOSAI, Depends(get_atos_ai)]) -> dict[str, Any]:
-        assistants.append(assistant)
-        return {
-            "base_url": assistant.lm.config.base_url,
-            "model": assistant.lm.config.model,
-            "timeout": assistant.lm.config.timeout,
-            "prompts": str(assistant.prompts.root),
-            "rag_db": str(assistant.rag.index.db_path),
-        }
-
-    with TestClient(test_app) as test_client:
-        response = test_client.get("/assistant")
-    assert response.status_code == 200
-    assert response.json() == {
-        "base_url": "http://127.0.0.1:1235/v1",
-        "model": "my-model",
-        "timeout": 7,
-        "prompts": str(data_dir / "prompts"),
-        "rag_db": str(db_path),
-    }
-    assert db_path.exists()
-    assert (data_dir / "prompts" / "trade_review.v1.md").exists()
-    assert len(assistants) == 1
-    assistants[0].lm.close()
-
-
-def test_ai_dependency_retains_direct_no_argument_call(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("ATOS_DATA_DIR", str(tmp_path))
-    get_settings.cache_clear()
-    try:
-        assistant = get_atos_ai()
-        try:
-            assert assistant.prompts.root == tmp_path / "prompts"
-            assert assistant.rag.index.db_path == tmp_path / "atos.db"
-        finally:
-            assistant.lm.close()
-    finally:
-        get_settings.cache_clear()

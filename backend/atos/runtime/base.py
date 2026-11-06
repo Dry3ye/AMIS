@@ -195,7 +195,10 @@ class Runtime:
             raise SubmissionUncertainError(f"Uncertain submission for {self._uncertain_plan_id}")
         # One clock tick per bar: every decision made on this bar is stamped
         # with this bar's time, never with the wall clock.
-        self._now = self.clock.utcnow()
+        clock_time = self.clock.utcnow()
+        # Preserve source timestamps for completed market bars while still
+        # advancing the injected virtual clock once per processed event.
+        self._now = event.occurred_at if event.event_type == "market.bar" else clock_time
         self.adapter.feed_bar(event)
         self.bus.publish(event)
         self._state["bars_processed"] += 1

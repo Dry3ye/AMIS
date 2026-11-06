@@ -28,20 +28,13 @@ def test_dotenv_environment_and_constructor_precedence(
 ) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "ATOS_DATA_DIR=/from/dotenv\n"
-        "ATOS_DB_PATH=/from/dotenv.db\n"
-        "ATOS_LM_BASE_URL=http://localhost:5555/v1\n"
-        "ATOS_LM_MODEL=dotenv-model\n"
-        "AN_UNRELATED_VARIABLE=ignored\n",
+        "ATOS_DATA_DIR=/from/dotenv\nATOS_DB_PATH=/from/dotenv.db\nAN_UNRELATED_VARIABLE=ignored\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("ATOS_DB_PATH", str(tmp_path / "from-env.db"))
-    monkeypatch.setenv("ATOS_LM_MODEL", "  from-env  ")
     settings = Settings(_env_file=env_file)
     assert settings.data_dir == Path("/from/dotenv")
     assert settings.db_path == tmp_path / "from-env.db"
-    assert str(settings.lm_base_url) == "http://localhost:5555/v1"
-    assert settings.lm_model == "from-env"
     assert Settings(_env_file=env_file, db_file=tmp_path / "from-argument.db").db_path == (
         tmp_path / "from-argument.db"
     )
@@ -52,12 +45,12 @@ def test_configured_dotenv_is_read_regardless_of_working_directory(
 ) -> None:
     env_file = tmp_path / "project" / ".env"
     env_file.parent.mkdir()
-    env_file.write_text("ATOS_LM_MODEL=from-file\n", encoding="utf-8")
+    env_file.write_text("ATOS_DATA_DIR=from-file\n", encoding="utf-8")
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.setitem(Settings.model_config, "env_file", env_file)
     monkeypatch.chdir(elsewhere)
-    assert Settings().lm_model == "from-file"
+    assert Settings().data_dir == Path("from-file")
 
 
 def test_empty_env_values_are_unset_and_paths_expand(
@@ -126,43 +119,7 @@ def test_wheel_default_data_directory_is_outside_site_packages(
     assert Settings(_env_file=None).data_dir == tmp_path / ".atos" / "data"
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "ftp://localhost:1234/v1",
-        "http://user:password@localhost:1234/v1",
-        "http://localhost:1234/v1?token=secret",
-        "http://localhost:1234/v1#fragment",
-        "not-a-url",
-    ],
-)
-def test_invalid_lm_urls_are_rejected(url: str) -> None:
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, lm_base_url=url)  # type: ignore[arg-type]
-
-
-def test_invalid_lm_url_does_not_print_credentials_in_validation_error() -> None:
-    with pytest.raises(ValidationError) as error:
-        Settings(_env_file=None, lm_base_url="http://user:secret@localhost:1234/v1")  # type: ignore[arg-type]
-    assert "secret" not in str(error.value)
-
-
 @pytest.mark.parametrize("invalid", [42, [], {}, "", "   ", "~this-user-should-not-exist/atos"])
 def test_invalid_path_types_use_validation_error(invalid: object) -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, data_dir=invalid)  # type: ignore[arg-type]
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"lm_model": "   "},
-        {"lm_timeout": 0},
-        {"lm_timeout": float("inf")},
-        {"lm_health_timeout": -1},
-        {"lm_health_timeout": 10},
-    ],
-)
-def test_invalid_lm_settings_are_rejected(kwargs: dict) -> None:
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, **kwargs)

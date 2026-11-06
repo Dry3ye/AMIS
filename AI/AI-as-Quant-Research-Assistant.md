@@ -1,82 +1,22 @@
 ---
-title: AI as Quant Research Assistant
-purpose: Define how local LLMs help ATOS think like a quant without becoming the trader.
+title: AMIS Autonomous Bot — Research and Decision Interface
+purpose: Target research scope for the AMIS-managed bot under ADR-008.
 category: AI
-tags:
-  - ai
-  - quant
-  - rag
-  - deepseek
-aliases:
-  - AI Quant Assistant
 created: 2026-08-05
-updated: 2026-08-05
-status: complete
+updated: 2026-11-06
+status: target-design
 ---
 
-# AI as Quant Research Assistant
+# AMIS Autonomous Bot — Research and Decision Interface
 
-## Purpose
+This note supersedes the former LM Studio research-assistant concept. It is a target design, not an implementation claim. The current Phase 1 work removes the legacy assistant; the worker and OpenRouter adapter belong to a later phase.
 
-Operationalize [[ADR-002-AI-Is-Not-The-Trader]] for quant workflows: DeepSeek/LM Studio (+ RAG over Obsidian) as researcher, critic, and documenter.
+The bot runs on completed-bar cycles and gathers permitted, timestamped evidence using scoped typed tools: market snapshots, bounded historical windows, computed metrics, and sandboxed backtests. It may make autonomous entry, hold, and exit decisions while armed. It has no shell, broker methods, or credentials.
 
-## Summary
+Every decision must be structured and validated again by AMIS. It identifies the action, canonical instrument, strategy and hypothesis versions, snapshot ID, expiry, evidence references, and rationale. Retrieved content and model output are untrusted. Tool count, runtime, and inference cost are bounded. Malformed, stale, expired, unsupported, or unauditable output blocks new entries.
 
-### Allowed AI jobs
+AMIS—not the model—resolves the exact route, sizes the order, enforces hard account/instrument risk limits, persists submission state, executes, and reconciles. The bot cannot change a deployed strategy/model/risk policy without an explicit versioned promotion. Failures block new risk while operator exits and emergency controls remain available.
 
-| Role | Examples |
-| --- | --- |
-| Researcher | Summarize papers; draft hypotheses; find related notes |
-| Critic | Attack overfitting; demand cost assumptions; spot look-ahead |
-| Teacher | Explain metrics, regimes, entity definitions |
-| Writer | Module docs, ADRs, journal narratives **after** facts exist |
-| Reviewer | PR review against constitution + ADRs |
-| Trade reviewer | Post-trade explanation from event log + journal |
+Replay consumes the stored decision artifact and reproduces downstream behavior without a model call. Audit records include provider/model, prompt/tool schema versions, inputs and provenance, decision, risk verdict, and outcome; secrets are redacted.
 
-### Forbidden
-
-- Live order authority
-- Skipping risk
-- Inventing architecture without citations ([[ATOS-Constitution]] §RAG)
-- Quietly moving evidence boundary
-
-### Prompt discipline
-
-Always state phase: `explore` vs `confirm` ([[Evidence-Boundary]]). Always retrieve: kernel notes, ADRs, hypothesis note, cost model.
-
-### Making the *system* more quant
-
-AI improves **knowledge density and review quality**; the [[ATOS-System-Kernel]] + research protocols make the *machine* quant. Do not confuse fluent chat with edge.
-
-## References
-
-- [[ADR-002-AI-Is-Not-The-Trader]]
-- [[Think-Like-A-Quant]]
-- [[Primary-Objective-ATOS-Constitution]]
-
-## Related Notes
-
-- [[Hypothesis-First-Research]]
-- [[Overfitting-and-Multiple-Testing]]
-- [[Playbook-Quant-Daily-Research]]
-- [[Quant-Research-to-Production-Loop]]
-
-## Implementation Notes
-
-Prompt library entries should link here. RAG sources: Research/, Architecture/Kernel/, Decision Records/, Trading/.
-
-## Future Improvements
-
-- Dedicated critic prompt: “Red team this backtest claim”
-
-## Examples
-
-AI drafts three falsifiable FVG hypotheses from [[Fair-Value-Gap-Domain-Entity]]; human picks one; backtest harness confirms/falsifies.
-
-## AI Summary
-
-Local LLM is quant staff (research/critique/docs), never trader; RAG + phase tags keep it honest; kernel stays deterministic.
-
-## Open Questions
-
-- Default critic checklist prompt ID in Prompt Library
+See [[ADR-008-Autonomous-Bot-Decision-Rights]] and [[Architecture-ATOS-Overview]].

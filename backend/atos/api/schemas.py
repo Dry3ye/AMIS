@@ -53,7 +53,7 @@ class PairsConfigInput(BaseModel):
 class BacktestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    strategy: Literal["strat.statarb.pairs"] = "strat.statarb.pairs"
+    strategy: Literal["strat.statarb.pairs", "research.data_validation"] = "strat.statarb.pairs"
     seed: int = Field(42, ge=0, le=2**31 - 1)
     n_flat: int = Field(
         180,
@@ -62,6 +62,7 @@ class BacktestRequest(BaseModel):
         description="Number of flat (pre-signal) bars in the synthetic series.",
     )
     config: PairsConfigInput | None = None
+    dataset_ids: list[str] | None = Field(default=None, min_length=1, max_length=20)
 
 
 class BacktestResponse(BaseModel):
@@ -125,16 +126,9 @@ class MigrationHealthResponse(BaseModel):
     missing_tables: list[str] = Field(default_factory=list)
 
 
-class LMStudioHealthResponse(BaseModel):
-    status: Literal["ready", "unavailable", "no_models", "model_not_loaded", "invalid_response"]
-    model: str
-    required: bool = False
-
-
 class HealthChecks(BaseModel):
     database: DatabaseHealthResponse
     migrations: MigrationHealthResponse
-    lm_studio: LMStudioHealthResponse
 
 
 class HealthResponse(BaseModel):

@@ -26,7 +26,7 @@ ATOS is **event-driven**. Nothing “polls the world” inside the core. The run
 
 ### Why a bus (not direct calls)
 
-- Attach journal, metrics, RAG indexers without rewriting the kernel
+- Attach audit, metrics, and bot-evidence consumers outside the deterministic handler path
 - Same events in backtest and live → parity
 - Clear publish/subscribe boundaries for hexagonal architecture
 

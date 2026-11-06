@@ -14,7 +14,6 @@ from atos.api.deps import get_settings
 from atos.config import LoggingSettings, Settings
 from atos.db.migrate import migrate
 from atos.main import app
-from atos.services.health import LMStudioHealth
 from fastapi.testclient import TestClient
 
 
@@ -45,11 +44,6 @@ def settings(tmp_path: Path) -> Settings:
 def client(settings: Settings, monkeypatch: pytest.MonkeyPatch):
     """API client bound to an isolated database (no repo pollution)."""
     monkeypatch.setenv("ATOS_DB_PATH", str(settings.db_path))
-    # The standard test client never probes a developer's running LM Studio.
-    monkeypatch.setattr(
-        "atos.services.health.check_lm_studio",
-        lambda current: LMStudioHealth("unavailable", current.lm_model),
-    )
     get_settings.cache_clear()
     try:
         with TestClient(app) as test_client:

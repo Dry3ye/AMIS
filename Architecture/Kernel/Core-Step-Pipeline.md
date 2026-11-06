@@ -46,7 +46,7 @@ The Core Step Pipeline is the fixed sequence of deterministic steps that transfo
 
 - **Single ordered stream** — events are processed in canonical order; no unordered collection iteration affects decisions.
 - **Injected clock** — wall clock in Live; virtual clock in Backtest/Replay (governed by [[Runtime-Contexts]]).
-- **No LLM on the hot path** — AI lives on the research/documentation plane only ([[ADR-002-AI-Is-Not-The-Trader]]).
+- **Model outside the kernel** — an external AMIS worker may decide autonomously; a typed, validated and recorded decision enters the deterministic pipeline. The kernel never calls the LLM; replay consumes the recorded decision ([[ADR-008-Autonomous-Bot-Decision-Rights]]).
 - **Idempotent replay** — replaying the same stream + config reproduces identical state and outputs.
 - **Audit events** — every admit/reject and order transition is persisted for the audit trail.
 
@@ -87,7 +87,7 @@ Per [[Glossary-Intent]]: an **Intent** is the strategy module's desired trade ac
 
 **Compliant flow:** Market tick → domain state updated → StatArb pairs module emits Intent → risk gate admits → execution plan creates venue order → MT5 adapter sends.
 
-**Non-compliant flow:** SKIP → strategy asks LLM "should we buy?" → order sent on "yes".
+**Non-compliant flow:** model response bypasses AMIS decision validation/risk and calls broker submission directly.
 
 ## AI Summary
 

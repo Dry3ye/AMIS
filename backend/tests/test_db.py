@@ -22,7 +22,7 @@ def test_migration_creates_event_log(tmp_path: Path) -> None:
         assert "datasets" in tables
         assert "runs" in tables
         versions = {row[0] for row in conn.execute("SELECT version FROM schema_version")}
-        assert versions == {1, 2, 3}
+        assert versions == {1, 2, 3, 4}
         assert "journal_entries" in tables
         assert "documents" in tables
         cols = {row[1] for row in conn.execute("PRAGMA table_info(event_log)")}
@@ -35,11 +35,11 @@ def test_migration_is_idempotent(tmp_path: Path) -> None:
     migrate(db)
     with closing(sqlite3.connect(db)) as conn, conn:
         rows = conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()
-        assert rows[0] == 3
+        assert rows[0] == 4
 
 
 def test_migration_versions_reports_installed_scripts() -> None:
-    assert migration_versions() == [1, 2, 3]
+    assert migration_versions() == [1, 2, 3, 4]
 
 
 def test_migrations_are_applied_in_numeric_not_filename_order(
@@ -78,7 +78,7 @@ def test_migration_rejects_unknown_versions_before_applying_missing_scripts(tmp_
     db = tmp_path / "test.db"
     migrate(db)
     with closing(sqlite3.connect(db)) as conn, conn:
-        conn.execute("DELETE FROM schema_version WHERE version = 3")
+        conn.execute("DELETE FROM schema_version WHERE version = 4")
         conn.execute("INSERT INTO schema_version VALUES (999, 'future')")
         conn.execute("CREATE TABLE preserved_data (value TEXT)")
         conn.execute("INSERT INTO preserved_data VALUES ('keep')")
@@ -86,7 +86,12 @@ def test_migration_rejects_unknown_versions_before_applying_missing_scripts(tmp_
     with pytest.raises(RuntimeError, match="unknown migration versions.*999"):
         migrate(db)
     with closing(sqlite3.connect(db)) as conn, conn:
-        assert {row[0] for row in conn.execute("SELECT version FROM schema_version")} == {1, 2, 999}
+        assert {row[0] for row in conn.execute("SELECT version FROM schema_version")} == {
+            1,
+            2,
+            3,
+            999,
+        }
         assert conn.execute("SELECT value FROM preserved_data").fetchone() == ("keep",)
 
 
@@ -98,7 +103,7 @@ def test_migration_rejects_gaps_before_applying_older_scripts(tmp_path: Path) ->
     with pytest.raises(RuntimeError, match="out-of-order migration history"):
         migrate(db)
     with closing(sqlite3.connect(db)) as conn, conn:
-        assert {row[0] for row in conn.execute("SELECT version FROM schema_version")} == {1, 3}
+        assert {row[0] for row in conn.execute("SELECT version FROM schema_version")} == {1, 3, 4}
 
 
 @pytest.mark.parametrize(

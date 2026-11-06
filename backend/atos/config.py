@@ -52,7 +52,7 @@ class LoggingSettings(BaseSettings):
 
 
 class Settings(LoggingSettings):
-    """Validated configuration for the API, CLI, and local AI services.
+    """Validated configuration for the API, CLI, and local connectors.
 
     Database precedence is explicit ``db_file`` > ``ATOS_DB_PATH`` >
     ``data_dir / atos.db``. Empty environment values are treated as unset.
@@ -64,10 +64,6 @@ class Settings(LoggingSettings):
     data_dir: Path = Field(default_factory=_default_data_dir)
     db_file: Path | None = None
     db_path_override: Path | None = Field(default=None, validation_alias="ATOS_DB_PATH")
-    lm_base_url: AnyHttpUrl = AnyHttpUrl("http://localhost:1234/v1")
-    lm_model: str = Field(default="local-model", min_length=1, max_length=256)
-    lm_timeout: float = Field(default=60.0, ge=0.1, le=600.0, allow_inf_nan=False)
-    lm_health_timeout: float = Field(default=0.5, ge=0.1, le=5.0, allow_inf_nan=False)
     mt5_demo_gateway_url: AnyHttpUrl | None = None
     mt5_demo_gateway_token_file: Path | None = None
 
@@ -90,15 +86,6 @@ class Settings(LoggingSettings):
                 raise ValueError("Could not expand path home directory") from exc
         return value
 
-    @field_validator("lm_base_url")
-    @classmethod
-    def validate_lm_base_url(cls, value: AnyHttpUrl) -> AnyHttpUrl:
-        if value.username is not None or value.password is not None:
-            raise ValueError("LM Studio URL must not contain credentials")
-        if value.query is not None or value.fragment is not None:
-            raise ValueError("LM Studio URL must not contain a query or fragment")
-        return value
-
     @field_validator("mt5_demo_gateway_url")
     @classmethod
     def validate_mt5_demo_gateway_url(cls, value: AnyHttpUrl | None) -> AnyHttpUrl | None:
@@ -114,14 +101,6 @@ class Settings(LoggingSettings):
             or value.fragment is not None
         ):
             raise ValueError("MT5 demo gateway URL must be an HTTP 127.0.0.1 origin")
-        return value
-
-    @field_validator("lm_model")
-    @classmethod
-    def validate_lm_model(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("LM Studio model must not be empty")
         return value
 
     @property

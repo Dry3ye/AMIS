@@ -52,10 +52,10 @@ def test_cli_stdout_is_preserved_and_diagnostics_are_json(tmp_path: Path) -> Non
         capture_output=True,
         text=True,
         cwd=tmp_path,
-        env=_environment(ATOS_LOG_LEVEL="info", ATOS_LM_BASE_URL="invalid-but-unrelated"),
+        env=_environment(ATOS_LOG_LEVEL="info"),
     )
     assert result.stdout.startswith("Schema migrated -> ")
-    assert "version 3" in result.stdout
+    assert "version 4" in result.stdout
     event = json.loads(result.stderr)
     assert event["event"] == "cli.command_completed"
     assert event["level"] == "INFO"
@@ -104,7 +104,7 @@ def test_cli_log_level_filters_diagnostics_not_results(tmp_path: Path) -> None:
         cwd=tmp_path,
         env=_environment(ATOS_LOG_LEVEL="ERROR"),
     )
-    assert "version 3" in result.stdout
+    assert "version 4" in result.stdout
     assert result.stderr == ""
 
 
@@ -152,7 +152,7 @@ def test_log_only_settings_honor_dotenv_and_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     env_file = tmp_path / ".env"
-    env_file.write_text("ATOS_LOG_LEVEL=WARNING\nATOS_LM_BASE_URL=invalid\n", encoding="utf-8")
+    env_file.write_text("ATOS_LOG_LEVEL=WARNING\n", encoding="utf-8")
     assert LoggingSettings(_env_file=env_file).log_level == "WARNING"
     monkeypatch.setenv("ATOS_LOG_LEVEL", "debug")
     assert LoggingSettings(_env_file=env_file).log_level == "DEBUG"

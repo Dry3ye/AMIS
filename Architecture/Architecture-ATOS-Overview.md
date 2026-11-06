@@ -1,112 +1,60 @@
 ---
 title: Architecture — ATOS Overview
-purpose: High-level architecture overview aligned to Primary Objective and frozen ADRs; no implementation yet.
+purpose: Target architecture for the AMIS-managed autonomous trading system.
 category: Architecture
-tags:
-  - architecture
-  - overview
-  - platform
-aliases:
-  - ATOS Architecture Overview
+tags: [architecture, overview, autonomous-bot, platform]
+aliases: [ATOS Architecture Overview]
 created: 2026-08-05
-updated: 2026-08-05
-status: draft
+updated: 2026-11-06
+status: accepted-target
 ---
 
 # Architecture — ATOS Overview
 
-## Purpose
+## Purpose and status
 
-Sketch the logical architecture implied by [[Primary-Objective-ATOS-Constitution]] and the invariant ADRs, before detailed design.
+This is the accepted target architecture under [[ADR-008-Autonomous-Bot-Decision-Rights]]. Implementation is phased. Phase 1 establishes durable historical data, typed connectivity boundaries, removes the retired LM Studio assistant, and integrates safe order-submission outcomes. It does not deliver the autonomous worker or authorize live trading.
 
-## Summary
+## Boundaries
 
-ATOS is a modular engineering platform. Money-path engines (trading domain, risk, execution) are deterministic and AI-free. AI and RAG sit in the knowledge/engineering plane. Broker I/O is behind adapters (MT5 first). Backtest and replay share the same core semantics as live.
+- **Operator control plane:** configure allowed instruments, accounts, strategies and hard risk limits; start, pause, disarm and invoke emergency controls. Authentication/authorization is required before controls are exposed beyond loopback.
+- **Connectivity:** independent market-data providers, canonical instrument registry, exact route resolution, and broker connectors. Signal feed, paper-fill feed, and execution connector are distinct configuration choices.
+- **Autonomous worker:** a separately scheduled and persisted AMIS subsystem, outside the deterministic kernel. It receives completed-bar snapshots and bounded typed research tools; OpenRouter is the first planned model provider. It has no shell, broker credentials, or direct order methods.
+- **Deterministic money path:** validates the structured decision, resolves exact instruments/routes, sizes and reserves risk, submits via an adapter, persists attempts and outcomes, and reconciles with broker truth. AMIS hard controls may reject any model decision.
+- **Deterministic replay:** consumes recorded decisions and events, never calls the model.
+- **Research runtimes:** backtest, replay, and paper execution use the same downstream strategy/risk/execution semantics where applicable. Paper fills are produced by AMIS's simulator against an independent feed, not by the execution broker's demo feed.
 
 ```mermaid
 flowchart LR
-  subgraph knowledge [Knowledge and Engineering Plane]
-    Obsidian[Obsidian KG]
-    RAG[RAG]
-    LLM[Local LLM]
-    Docs[Docs SSOT]
-  end
-
-  subgraph core [Deterministic Core]
-    Domain[Trading Domain Entities]
-    Risk[Risk Engine]
-    ExecCtrl[Execution Control]
-  end
-
-  subgraph runtime [Runtimes]
-    Live[Live Runtime]
-    Backtest[Backtest Runtime]
-    Replay[Replay Runtime]
-  end
-
-  subgraph adapters [Adapters]
-    MT5[MT5 Adapter]
-    Sim[Simulated Exchange]
-  end
-
-  LLM --> Docs
-  RAG --> Obsidian
-  Docs --> Domain
-  Domain --> Risk
-  Risk --> ExecCtrl
-  Live --> ExecCtrl
-  Backtest --> ExecCtrl
-  Replay --> ExecCtrl
-  ExecCtrl --> MT5
-  ExecCtrl --> Sim
+  Operator --> Controls[AMIS operator controls]
+  Data[Independent market-data provider] --> Snapshot[Timestamped snapshot and features]
+  Snapshot --> Worker[AMIS autonomous worker]
+  Research[Typed research tools and sandboxed backtests] <--> Worker
+  Model[OpenRouter inference adapter] <--> Worker
+  Worker --> Decision[Validated structured decision]
+  Decision --> Risk[AMIS deterministic risk and route validation]
+  Risk --> Ledger[Durable order and position ledger]
+  Ledger --> Sim[AMIS paper simulator]
+  Ledger --> Broker[Broker connector]
+  Recorded[Recorded decisions and events] --> Replay[Deterministic replay]
+  Replay --> Risk
 ```
+
+## Provider and instrument identity
+
+A canonical instrument is independent of its provider and broker symbols. No implicit symbol or product substitution is permitted. A configured route must match the canonical instrument, account, session, feed freshness, and connector capabilities. A spot/CFD observation may inform another configured product only when explicitly mapped; simulated/executed fills use the actual configured product. Futures require dated-contract identity, expiry, and explicit roll policy.
+
+## Order durability and recovery
+
+Persist the stable client order identity, intent, and risk reservation before submission. Record acknowledgements, fills, partial fills, rejection, cancellation, expiry, and unknown outcomes. Deduplicate broker events and apply position updates idempotently. Disconnects or ambiguous outcomes are unknown, not failures to retry blindly. Reconcile by client order ID, broker ID, and execution history before resuming; if the connector cannot establish truth, block the route for operator resolution. Enforce one active worker per account.
+
+## Release gates
+
+Paper mode precedes broker test-account certification. Live routes require authenticated controls, connector certification, protections, recovery and kill-switch drills, forward-paper evidence, isolated credentials/accounts, and explicit operator sign-off. See [[Planning/AMIS-Production-Roadmap]].
 
 ## References
 
-- [[Primary-Objective-ATOS-Constitution]]
-- [[ADR-001-Platform-Not-Bot]]
-- [[ADR-002-AI-Is-Not-The-Trader]]
+- [[ADR-008-Autonomous-Bot-Decision-Rights]]
 - [[ADR-003-Deterministic-Trading-Engine]]
 - [[Requirements-System-Boundary]]
-
-## Related Notes
-
 - [[ATOS-Constitution]]
-- [[Constitution-Knowledge-Hub]]
-- [[Knowledge-MOC-Home]]
-- [[Knowledge-MOC-System-Kernel]]
-- [[ATOS-System-Kernel]]
-- [[Core-Step-Pipeline]]
-- [[Runtime-Contexts]]
-- [[Think-Like-A-Quant]]
-- [[Knowledge-MOC-Quant-Mindset]]
-- [[Engine-Research-Risk]]
-- [[Engine-Research-Execution]]
-- [[Engine-Research-Replay-Backtest]]
-- [[Engine-Research-Index]]
-- [[Glossary-Trading-Operating-System]]
-- [[Glossary-Deterministic-Trading]]
-- [[Requirements-System-Boundary]]
-
-## Implementation Notes
-
-Do not implement modules until Requirements and per-engine research docs meet constitution documentation standards.
-
-## Future Improvements
-
-- Hexagonal port/adapter inventory
-- Event schema ADR
-- Database schema research note
-
-## Examples
-
-N/A at charter stage.
-
-## AI Summary
-
-Logical split: knowledge/AI plane vs deterministic money-path core vs runtimes vs broker/sim adapters.
-
-## Open Questions
-
-- Message bus technology for local-first deployment
-- Persistence technology for event log / audit trail

@@ -22,9 +22,11 @@ def test_list_strategies(client):
     resp = client.get("/api/v1/strategies")
     assert resp.status_code == 200
     data = resp.json()
-    assert len(data) == 1
+    assert len(data) == 2
     assert data[0]["name"] == "strat.statarb.pairs"
     assert data[0]["parameters"]["lookback"] == 100
+    assert data[1]["name"] == "research.data_validation"
+    assert data[1]["parameters"]["emits_orders"] is False
 
 
 def test_backtest_endpoint(client):

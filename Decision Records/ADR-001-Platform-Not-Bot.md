@@ -1,6 +1,6 @@
 ---
 title: ADR-001 — Platform Not Bot
-purpose: Freeze the invariant that ATOS is an engineering platform for professional trading operations, not a trading bot.
+purpose: Establish the platform as the product, hosting an autonomous bot only as a governed subsystem.
 category: Decision Records
 tags:
   - adr
@@ -20,15 +20,15 @@ adr_number: 1
 
 ## Purpose
 
-Architecturally freeze the Primary Objective negation: ATOS shall not be built, marketed, or implemented as a trading bot.
+Architecturally freeze the platform as the product while allowing strategy automation only inside AMIS's governed subsystem boundaries.
 
 ## Status
 
-**Accepted** — 2026-08-05. Binding for all subsequent design and implementation.
+**Amended** — 2026-11-06 by [[ADR-008-Autonomous-Bot-Decision-Rights]]. The platform remains the product; an AMIS-managed autonomous bot is now an in-scope hosted subsystem, not a standalone bot that bypasses platform controls.
 
 ## Context
 
-[[ATOS-Constitution]] §PRIMARY OBJECTIVE states the objective is **not** to create a trading bot, but to create an **engineering platform** capable of supporting professional trading operations. Without an ADR, contributors and local LLMs tend to ship strategy scripts (EAs, signal bots) and call them “progress,” which fails the objective even if profitable.
+[[ATOS-Constitution]] §PRIMARY OBJECTIVE defines AMIS as a broker-independent trading platform that hosts an AMIS-managed autonomous bot. The boundary remains important: a standalone script that bypasses AMIS risk, execution, audit, or operator controls is not the product and cannot count as a release.
 
 Industry practice distinguishes institutional trading **infrastructure** (OMS/EMS/PMS, risk, audit, analytics) from single-purpose strategy automation.
 
@@ -45,7 +45,7 @@ Industry practice distinguishes institutional trading **infrastructure** (OMS/EM
 ### Positive
 
 - Aligns all work with [[Primary-Objective-ATOS-Constitution]]
-- Prevents premature EA/bot shipping from counting as milestone completion
+- Prevents standalone EA/bot shipping from counting as milestone completion; autonomous capability remains gated by the platform release criteria
 - Forces modular boundaries suitable for long-term commercial maintenance
 
 ### Negative / costs
@@ -77,7 +77,7 @@ Industry practice distinguishes institutional trading **infrastructure** (OMS/EM
 ## Implementation Notes
 
 - PR/review checklist must include ADR-001 compliance.
-- Local LLM prompts for implementation must reference this ADR and forbid bot-only deliverables.
+- Implementation prompts and reviews must reference this ADR and ADR-008; autonomous decisions are allowed only through AMIS-managed interfaces and controls.
 
 ## Future Improvements
 
@@ -91,7 +91,7 @@ Industry practice distinguishes institutional trading **infrastructure** (OMS/EM
 
 ## AI Summary
 
-ATOS is a Trading OS / engineering platform; bots are non-goals; strategy modules are guests, not the product.
+AMIS is the product platform; an autonomous bot is a hosted subsystem, while standalone bots that bypass platform controls remain out of scope.
 
 ## Open Questions
 
