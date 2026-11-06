@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Callable
 
 from atos.events.base import DomainEvent
@@ -34,8 +33,7 @@ class SimulatedExchange(ExecutionAdapter):
 
     def submit(self, plan: ExecutionPlan) -> SubmissionAck:
         self._pending[plan.plan_id] = _PendingOrder(plan)
-        ack_id = f"ack.{uuid.uuid4().hex[:8]}"
-        return SubmissionAck(plan_id=plan.plan_id, ack_id=ack_id)
+        return SubmissionAck(plan_id=plan.plan_id, ack_id=f"ack.{plan.plan_id}")
 
     def feed_bar(self, event: DomainEvent) -> None:
         if event.event_type != "market.bar":

@@ -14,16 +14,24 @@ from atos.events.types import (
     IntentAdmittedEvent,
     IntentCreatedEvent,
     IntentRejectedEvent,
+    OrderAcknowledgedEvent,
     OrderFilledEvent,
+    OrderRejectedEvent,
+    OrderSubmissionUncertainEvent,
     OrderSubmittedEvent,
 )
 from atos.execution.adapter import ExecutionAdapter
+from atos.execution.types import OrderStatus, SubmissionAck, VenueError
 from atos.kernel.bus import EventBus
-from atos.kernel.execution import ExecutionPlanner
+from atos.kernel.execution import ExecutionPlan, ExecutionPlanner
 from atos.kernel.risk import RiskGate, RiskLimits
 from atos.kernel.time import Clock
 
 StrategyHook = Callable[[dict[str, Any], DomainEvent], list[Intent]]
+
+
+class SubmissionUncertainError(RuntimeError):
+    """Trading halted until the submission can be reconciled with the venue."""
 
 
 class Runtime:
@@ -59,9 +67,9 @@ class Runtime:
         self._intent_seq = 0
         self._now: datetime = datetime(1970, 1, 1, tzinfo=UTC)
         self._state: dict[str, Any] = {"bars_processed": 0}
-        # Notional is recorded at admission and released on the fill, so the two
-        # sides of the exposure ledger are always denominated in the same unit.
+        # Release pending notional after a fill or definitive rejection.
         self._admitted_notional: dict[str, float] = {}
+        self._uncertain_plan_id: str | None = None
         self.adapter.on_event(self.bus.publish)
         self.bus.subscribe("order.filled", self._on_order_filled)
         if self.persistence is not None:
@@ -70,9 +78,11 @@ class Runtime:
     def _on_order_filled(self, event: DomainEvent) -> None:
         """Settle risk exposure when a fill lands."""
         if isinstance(event, OrderFilledEvent):
-            intent_id = event.payload["intent_id"]
-            notional = self._admitted_notional.pop(intent_id, 0.0)
-            self.risk.settle(intent_id, notional)
+            self._release_reservation(event.payload["intent_id"])
+
+    def _release_reservation(self, intent_id: str) -> None:
+        notional = self._admitted_notional.pop(intent_id, 0.0)
+        self.risk.settle(intent_id, notional)
 
     def _persist_event(self, event: DomainEvent) -> None:
         """Append every published event, stamped deterministically for this run."""
@@ -115,8 +125,7 @@ class Runtime:
             )
         )
         plan = self.planner.plan(intent)
-        # Submissions belong in the audit trail: an admitted intent that never
-        # reached a venue must be distinguishable from one that did.
+        # With an event store attached, commit the attempt before calling the venue.
         self.bus.publish(
             OrderSubmittedEvent(
                 aggregate_id=plan.instrument_symbol,
@@ -129,7 +138,51 @@ class Runtime:
                 },
             )
         )
-        self.adapter.submit(plan)
+        self.bus.drain()
+        try:
+            ack = self.adapter.submit(plan)
+        except Exception as exc:
+            raise self._record_uncertain_submission(plan, "submission_exception") from exc
+
+        if (
+            not isinstance(ack, SubmissionAck)
+            or ack.plan_id != plan.plan_id
+            or not isinstance(ack.ack_id, str)
+            or not ack.ack_id
+            or not isinstance(ack.status, OrderStatus)
+            or (ack.venue_error is not None and not isinstance(ack.venue_error, VenueError))
+        ):
+            raise self._record_uncertain_submission(plan, "invalid_acknowledgement")
+        if ack.venue_error == VenueError.PARTIAL_FILL or (
+            ack.status != OrderStatus.REJECTED and ack.venue_error is not None
+        ):
+            raise self._record_uncertain_submission(plan, "inconsistent_acknowledgement")
+
+        payload = {"plan_id": plan.plan_id, "intent_id": intent.intent_id, "ack_id": ack.ack_id}
+        if ack.status == OrderStatus.REJECTED:
+            self._release_reservation(intent.intent_id)
+            payload["reason"] = (ack.venue_error or VenueError.ORDER_REJECTED).value
+            self.bus.publish(
+                OrderRejectedEvent(aggregate_id=plan.instrument_symbol, payload=payload)
+            )
+        else:
+            payload["status"] = ack.status.value
+            self.bus.publish(
+                OrderAcknowledgedEvent(aggregate_id=plan.instrument_symbol, payload=payload)
+            )
+
+    def _record_uncertain_submission(
+        self, plan: ExecutionPlan, reason: str
+    ) -> SubmissionUncertainError:
+        self._uncertain_plan_id = plan.plan_id
+        self.bus.publish(
+            OrderSubmissionUncertainEvent(
+                aggregate_id=plan.instrument_symbol,
+                payload={"plan_id": plan.plan_id, "intent_id": plan.intent_id, "reason": reason},
+            )
+        )
+        self.bus.drain()
+        return SubmissionUncertainError(f"Uncertain submission for {plan.plan_id}")
 
     def step(self, event: DomainEvent) -> None:
         """Process one bar through the Core-Step-Pipeline.
@@ -138,9 +191,14 @@ class Runtime:
         first (no same-bar look-ahead bias), then the strategy evaluates
         this bar and submits new orders (filled on the next bar).
         """
+        if self._uncertain_plan_id is not None:
+            raise SubmissionUncertainError(f"Uncertain submission for {self._uncertain_plan_id}")
         # One clock tick per bar: every decision made on this bar is stamped
         # with this bar's time, never with the wall clock.
-        self._now = self.clock.utcnow()
+        clock_time = self.clock.utcnow()
+        # Preserve source timestamps for completed market bars while still
+        # advancing the injected virtual clock once per processed event.
+        self._now = event.occurred_at if event.event_type == "market.bar" else clock_time
         self.adapter.feed_bar(event)
         self.bus.publish(event)
         self._state["bars_processed"] += 1

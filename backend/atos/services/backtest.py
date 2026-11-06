@@ -8,9 +8,15 @@ from typing import Any
 from uuid import uuid4
 
 from atos.config import Settings
+from atos.connectivity.models import MarketBar
+from atos.connectivity.repository import MarketDataRepository
 from atos.db.event_store import EventStore
 from atos.db.migrate import migrate
 from atos.db.repository import RunRepository
+from atos.domain.intent import Intent
+from atos.errors import ValidationError
+from atos.events.base import DomainEvent
+from atos.events.types import MarketBarEvent
 from atos.journal.store import (
     JournalStore,
     build_run_entry_from_metrics,
@@ -48,6 +54,7 @@ class BacktestService:
         config: PairsConfig | None = None,
         seed: int = 42,
         n_flat: int = 180,
+        dataset_ids: list[str] | None = None,
     ) -> BacktestResult:
         """Execute the backtest, recording the run, its events and its journal."""
         cfg = config or PairsConfig()
@@ -55,16 +62,41 @@ class BacktestService:
         migrate(db_path)
 
         run_id = f"run.{uuid4().hex[:12]}"
-        bars = synthetic_bars(seed=seed, n_flat=n_flat)
+        if dataset_ids is not None:
+            imported = MarketDataRepository(db_path).load_bars(dataset_ids)
+            if strategy == "research.data_validation":
+                strategy_hook = _no_trade_strategy
+            elif strategy == "strat.statarb.pairs":
+                required = {symbol for pair in cfg.pairs for symbol in pair}
+                available = {bar.instrument_id for bar in imported}
+                missing = required - available
+                if missing:
+                    raise ValidationError(
+                        "selected datasets do not include configured strategy instruments: "
+                        + ", ".join(sorted(missing))
+                    )
+                strategy_hook = StatArbPairs(cfg)
+            else:
+                raise ValidationError(f"unsupported strategy '{strategy}'")
+            bars = [_bar_event(bar) for bar in imported]
+            dataset_id = dataset_ids[0]
+        else:
+            if strategy != "strat.statarb.pairs":
+                raise ValidationError("data validation runs require imported dataset_ids")
+            bars = synthetic_bars(seed=seed, n_flat=n_flat)
+            dataset_id = None
+            strategy_hook = StatArbPairs(cfg)
 
         with EventStore(db_path) as store:
             runtime = BacktestRuntime(
                 bars=bars,
-                strategy=StatArbPairs(cfg),
+                strategy=strategy_hook,
                 strategy_name=strategy,
                 persistence=store,
                 runs=RunRepository(db_path),
                 run_id=run_id,
+                dataset_id=dataset_id,
+                dataset_ids=dataset_ids,
             )
             runtime.run()
 
@@ -112,3 +144,25 @@ class BacktestService:
                 "journal.generation_failed",
                 extra={"run_id": run_id, "error_type": type(exc).__name__},
             )
+
+
+def _bar_event(bar: MarketBar) -> MarketBarEvent:
+    """Convert imported completed bars into canonical runtime events."""
+    return MarketBarEvent(
+        occurred_at=bar.timestamp,
+        aggregate_id=bar.instrument_id,
+        payload={
+            "open": bar.open,
+            "high": bar.high,
+            "low": bar.low,
+            "close": bar.close,
+            "volume": bar.volume,
+            "provider_symbol": bar.provider_symbol,
+            "provenance": bar.provenance,
+        },
+    )
+
+
+def _no_trade_strategy(state: dict[str, Any], event: DomainEvent) -> list[Intent]:
+    """Data-quality replay hook; deliberately observes bars and emits no orders."""
+    return []

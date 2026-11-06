@@ -12,7 +12,7 @@ aliases:
   - AI Is Not The Trader
 created: 2026-08-05
 updated: 2026-08-05
-status: accepted
+status: superseded
 adr_number: 2
 ---
 
@@ -24,7 +24,7 @@ Freeze the constitution’s AI role boundary so no design places an LLM on the m
 
 ## Status
 
-**Accepted** — 2026-08-05. Binding for all AI subsystem and trading-path designs.
+**Superseded** — 2026-11-06 by [[ADR-008-Autonomous-Bot-Decision-Rights]]. This document records the historical research-assistant-only boundary; ADR-008 is authoritative for current decisions.
 
 ## Context
 

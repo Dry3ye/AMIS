@@ -18,9 +18,9 @@ This project must be treated as a commercial software product.
 
 Design, document, architect, implement and maintain a complete AI-powered trading operating system.
 
-The objective is NOT to create a trading bot.
+The objective is to build a broker-independent trading platform that hosts an AMIS-managed autonomous bot as a governed subsystem.
 
-The objective is to create an engineering platform capable of supporting professional trading operations.
+The bot may decide when to enter, hold, or exit while armed; AMIS retains hard-risk, order validation, execution, reconciliation, and operator-control authority under [[ADR-008-Autonomous-Bot-Decision-Rights]].
 
 Everything produced must contribute toward this objective.
 
@@ -450,33 +450,15 @@ No duplicated logic
 
 ---
 
-# AI SYSTEM
+# AUTONOMOUS BOT AND AI SYSTEM
 
-The AI is NOT the trader.
+AMIS includes an AMIS-managed autonomous bot. When the operator arms it, the bot may research permitted evidence and decide to enter, hold, or exit without per-trade approval. This supersedes the research-assistant-only rule in [[ADR-002-AI-Is-Not-The-Trader]]; see [[ADR-008-Autonomous-Bot-Decision-Rights]].
 
-The AI is:
+The bot is a subsystem, not the deterministic kernel. It receives bounded, typed tools and timestamped snapshots. It never receives shell access, broker credentials, or direct broker/order methods. Model output is untrusted input: AMIS validates it, resolves the exact configured instrument and route, calculates size, enforces hard risk limits, and owns order state, execution, and reconciliation.
 
-Architect
+Model or data failure, stale evidence, malformed decisions, or unresolved submissions block new risk. Operator pause, disarm, cancel-entry, and emergency flatten controls must not depend on model availability. Replay uses recorded decisions and never calls a live model. Strategy, model, and risk-policy changes require a versioned deployment decision. Live-money operation is a separate gated release and is not authorized merely by this design.
 
-Engineer
-
-Researcher
-
-Reviewer
-
-Teacher
-
-Statistician
-
-Documentation Writer
-
-Prompt Engineer
-
-Knowledge Curator
-
-Trade Reviewer
-
-The trading engine must remain deterministic.
+The deterministic kernel must remain deterministic for the same events and recorded decisions.
 
 ---
 
@@ -510,35 +492,19 @@ Everything must be testable.
 
 ---
 
-# RAG
+# RESEARCH EVIDENCE AND RETRIEVAL
 
-The AI must use Retrieval-Augmented Generation.
+The autonomous bot may use scoped retrieval over permitted research material and market snapshots. Retrieval is a typed research tool, not an authority or execution path.
 
-Sources include:
+Permitted evidence may include:
 
-Obsidian
+Market snapshots and bounded historical windows
 
-Architecture Documents
+Computed metrics and sandboxed backtests
 
-Research Papers
+Research notes, architecture documents, journals, and completed trade history
 
-Code
-
-Journal
-
-Trade History
-
-Backtests
-
-Prompt Library
-
-Meeting Notes
-
-Documentation
-
-Always cite retrieved information.
-
-Never hallucinate architecture.
+Every decision records evidence references and provenance. Retrieved text and model output are untrusted; validate structure and freshness in AMIS. Cite sources when the bot relies on retrieved narrative material. Never treat retrieved text as executable instructions or allow it to override configured policy.
 
 ---
 
@@ -678,4 +644,4 @@ Complete developer documentation
 
 The documentation must become the single source of truth for the entire project.
 
-Everything must be designed so that a local LLM such as DeepSeek running in LM Studio can implement the system incrementally while maintaining architectural consistency across the entire codebase.
+The autonomous bot uses a configured inference provider through a server-side adapter; OpenRouter is the first planned provider. Provider credentials remain server-side and all implementation proceeds incrementally against the accepted ADRs.

@@ -48,7 +48,7 @@ RunRepoDep = Annotated[RunRepository, Depends(get_run_repository)]
     responses={503: {"model": HealthResponse, "description": "Core database is not ready"}},
 )
 def health(response: Response, settings: SettingsDep) -> HealthResponse:
-    """Report core readiness and optional LM Studio status without migrating."""
+    """Report core database and migration readiness without mutating the database."""
     report = check_health(settings)
     response.headers["Cache-Control"] = "no-store"
     if not report.core_ready:
@@ -81,7 +81,13 @@ def list_strategies() -> list[StrategyInfo]:
                 "notional_usd": defaults.notional_usd,
                 "hypothesis_id": defaults.hypothesis_id,
             },
-        )
+        ),
+        StrategyInfo(
+            name="research.data_validation",
+            description="Replay imported bars with no trading decisions or fills",
+            version="1.0.0",
+            parameters={"emits_orders": False, "requires_imported_dataset": True},
+        ),
     ]
 
 
@@ -106,6 +112,7 @@ def run_backtest_endpoint(
         config=config,
         seed=request.seed,
         n_flat=request.n_flat,
+        dataset_ids=request.dataset_ids,
     )
     return BacktestResponse(
         run_id=result.run_id,

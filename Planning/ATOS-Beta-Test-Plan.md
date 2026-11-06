@@ -5,10 +5,12 @@ category: Planning
 tags: [planning, roadmap, beta]
 created: 2026-08-06
 updated: 2026-08-06
-status: active
+status: superseded
 ---
 
 # ATOS Beta Test Plan
+
+> **Superseded for current scope.** The authoritative phase gates are in [[AMIS-Production-Roadmap]]; this historical plan predates the autonomous-bot decision in ADR-008.
 
 ## Summary
 

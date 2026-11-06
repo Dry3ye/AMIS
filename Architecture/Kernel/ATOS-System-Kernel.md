@@ -44,8 +44,9 @@ flowchart LR
   end
 
   subgraph Outside [Outside Kernel Boundary]
-    Adapter[Broker/Data Adapters]
-    AI[AI / RAG Plane]
+    Adapter[Independent Data and Broker Connectors]
+    Bot[AMIS Bot Worker / Model Provider]
+    Gateway[Typed Decision Validation and Ingress]
   end
 
   Adapter --> Domain
@@ -53,11 +54,11 @@ flowchart LR
   Strat --> Pipe
   Domain --> RiskG
   RiskG --> ExecP
-  AI -.research/docs only.- Pipe
+  Bot --> Gateway --> Pipe
   ExecP --> Adapter
 ```
 
-The kernel never calls an LLM, never reads a wall clock directly, and never iterates unordered collections in a decision-affecting way.
+The kernel never calls an LLM, receives credentials, reads a wall clock directly, or iterates unordered collections in a decision-affecting way. Bot output is treated as untrusted input, converted to a validated, recorded event at the ingress, and processed downstream using deterministic rules. Replay reuses the recorded decision event rather than invoking a model.
 
 ## References
 

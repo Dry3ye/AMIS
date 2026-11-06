@@ -9,7 +9,7 @@ UV := $(VENV)/bin/uv
 
 install:
 	$(PYTHON) -m venv "$(VENV)"
-	"$(PY)" -m pip install -r backend/requirements-dev.txt
+	"$(PY)" -m pip install --no-deps -r backend/requirements-dev.txt
 	"$(PY)" -m pip install --no-deps -e backend
 	"$(PY)" -m pip check
 	cd frontend && npm ci

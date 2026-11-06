@@ -63,7 +63,6 @@ export interface Health {
   checks: {
     database: { status: string };
     migrations: { status: string; applied: number[] };
-    lm_studio: { status: string; model: string; required: boolean };
   };
 }
 

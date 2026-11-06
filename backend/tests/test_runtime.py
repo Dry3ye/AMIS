@@ -1,12 +1,16 @@
 """Phase 3: fills, E2E backtest, parity, adapter contract."""
 
 import pytest
+from atos.db.event_store import EventStore
+from atos.db.migrate import migrate
 from atos.domain.intent import Intent, IntentSide
 from atos.events.types import MarketBarEvent
 from atos.execution.mt5 import Mt5Adapter
-from atos.execution.types import OrderStatus, VenueError
+from atos.execution.sim import SimulatedExchange
+from atos.execution.types import OrderStatus, SubmissionAck, VenueError
 from atos.kernel.execution import ExecutionPlanner
 from atos.runtime.backtest import BacktestRuntime
+from atos.runtime.base import SubmissionUncertainError
 from atos.runtime.replay import ReplayRuntime
 
 STRAT = "strat.statarb.pairs"
@@ -129,3 +133,76 @@ def test_mt5_adapter_contract_unreachable_without_terminal():
     assert ack.status == OrderStatus.REJECTED
     assert ack.venue_error == VenueError.UNREACHABLE
     assert ack.plan_id.startswith("plan.")
+
+
+def test_rejection_is_recorded_and_releases_reservation(tmp_path, monkeypatch):
+    path = tmp_path / "events.db"
+    migrate(path)
+    exchange = SimulatedExchange()
+    run_id = "run.rejected"
+    with EventStore(path) as store:
+
+        def reject(plan):
+            attempted = store.events_by_run(run_id)[-1]
+            assert attempted.event_type == "order.submitted"
+            assert attempted.payload["plan_id"] == plan.plan_id
+            return SubmissionAck(plan.plan_id, "venue-id", OrderStatus.REJECTED)
+
+        monkeypatch.setattr(exchange, "submit", reject)
+        runtime = BacktestRuntime(
+            bars=[bar("EURUSD", 100.0)],
+            strategy=emit_once(intent()),
+            exchange=exchange,
+            persistence=store,
+            run_id=run_id,
+        )
+        runtime.run()
+        rejected = store.events_by_run(run_id)[-1]
+
+    assert rejected.event_type == "order.rejected"
+    assert rejected.payload["ack_id"] == "venue-id"
+    assert rejected.payload["reason"] == VenueError.ORDER_REJECTED.value
+    assert runtime.risk.open_intent_count == 0
+    assert runtime.risk.net_exposure_usd == 0.0
+
+
+@pytest.mark.parametrize(
+    "reason",
+    ["submission_exception", "invalid_acknowledgement", "inconsistent_acknowledgement"],
+)
+def test_uncertain_submission_retains_risk_and_blocks_further_orders(tmp_path, monkeypatch, reason):
+    path = tmp_path / "events.db"
+    migrate(path)
+    exchange = SimulatedExchange()
+    submitted = []
+
+    def uncertain(plan):
+        submitted.append(plan.plan_id)
+        if reason == "submission_exception":
+            raise TimeoutError("connection lost")
+        if reason == "invalid_acknowledgement":
+            return SubmissionAck("different-plan", "venue-id")
+        return SubmissionAck(
+            plan.plan_id, "venue-id", OrderStatus.REJECTED, VenueError.PARTIAL_FILL
+        )
+
+    monkeypatch.setattr(exchange, "submit", uncertain)
+    with EventStore(path) as store:
+        runtime = BacktestRuntime(
+            bars=[bar("EURUSD", 100.0)],
+            strategy=lambda state, event: [intent(), intent()],
+            exchange=exchange,
+            persistence=store,
+            run_id="run.uncertain",
+        )
+        with pytest.raises(SubmissionUncertainError):
+            runtime.run()
+        with pytest.raises(SubmissionUncertainError):
+            runtime.step(bar("EURUSD", 101.0))
+        event = store.events_by_run(runtime.run_id)[-1]
+
+    assert event.event_type == "order.submission_uncertain"
+    assert event.payload["reason"] == reason
+    assert submitted == [event.payload["plan_id"]]
+    assert runtime.risk.open_intent_count == 1
+    assert runtime.risk.net_exposure_usd == intent().notional_usd

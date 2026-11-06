@@ -10,7 +10,6 @@ from threading import Barrier
 from typing import Any
 
 import pytest
-from atos.ai.rag.index import Document, RAGIndex
 from atos.db.connection import connect, managed_connection
 from atos.db.event_store import EventStore
 from atos.db.migrate import migrate
@@ -152,7 +151,6 @@ def test_per_operation_stores_close_on_success_and_errors(
     datasets = DatasetRepository(db)
     runs = RunRepository(db)
     journal = JournalStore(db)
-    index = RAGIndex(db)
 
     datasets.register("ds.1", "EURUSD", "M15", "csv")
     assert datasets.get("ds.1")["symbol"] == "EURUSD"
@@ -176,17 +174,9 @@ def test_per_operation_stores_close_on_success_and_errors(
     assert journal.delete_by_run("run.1") == 1
     assert journal.get_by_run("run.1") == []
 
-    index.add(Document("one", "first document", {"category": "notes"}))
-    index.add_batch([Document("two", "second document", {})])
-    assert index.get("one") is not None
-    assert len(index.search("document", k=2)) == 2
-    assert index.delete("two")
-    assert index.get("two") is None
-    assert not index.delete("missing")
-
     # References are retained by the fixture: this checks deterministic close,
     # rather than relying on CPython reference counting or eventual GC.
-    assert len(tracked_connections) >= 20
+    assert len(tracked_connections) >= 15
     assert all(conn.closed for conn in tracked_connections)
     for conn in tracked_connections:
         assert_closed(conn)
@@ -202,20 +192,6 @@ def test_journal_replace_rolls_back_entire_operation(tmp_path: Path) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         journal.replace_for_run("run.1", duplicates)
     assert [entry["entry_id"] for entry in journal.get_by_run("run.1")] == ["old"]
-
-
-def test_rag_batch_rolls_back_entire_operation(tmp_path: Path) -> None:
-    index = RAGIndex(tmp_path / "test.db")
-    index.add(Document("one", "original", {}))
-    with pytest.raises(TypeError, match="JSON serializable"):
-        index.add_batch(
-            [
-                Document("one", "replacement", {}),
-                Document("two", "invalid", {"bad": {1, 2}}),
-            ]
-        )
-    assert index.get("one").content == "original"
-    assert index.get("two") is None
 
 
 def test_event_store_reuses_a_connection_and_closes_it(tmp_path: Path) -> None:

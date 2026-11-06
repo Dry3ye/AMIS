@@ -13,8 +13,7 @@ const response = (body: unknown, status = 200) => ({
 const health = {
   status: "ok", version: "0.1.0",
   checks: {
-    database: { status: "ready" }, migrations: { status: "ready", applied: [1, 2, 3] },
-    lm_studio: { status: "unavailable", model: "local-model", required: false },
+    database: { status: "ready" }, migrations: { status: "ready", applied: [1, 2, 3, 4] },
   },
 };
 const run: Run = {
@@ -68,8 +67,7 @@ describe("research dashboard", () => {
     expect(screen.getByText("Winning trades")).not.toBeNull();
     expect(screen.getByText("Other trades")).not.toBeNull();
     expect(screen.getByRole("img", { name: "P&L for 1 recent journal entry" })).not.toBeNull();
-    expect(screen.getByText("LM Studio")).not.toBeNull();
-    expect(screen.getByText("unavailable")).not.toBeNull();
+    expect(screen.getAllByText("ready").length).toBeGreaterThan(0);
     expect(fetchMock).toHaveBeenCalledWith("/api/v1/health", expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(fetchMock).toHaveBeenCalledWith("/api/v1/runs?limit=100", expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });

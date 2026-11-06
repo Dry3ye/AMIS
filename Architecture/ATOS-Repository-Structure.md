@@ -24,7 +24,7 @@ ATOS/
 
 ## Deployment (Option A)
 
-Single process: `uvicorn atos.main:app` serves API + built React static files. MT5 + LM Studio native on host. No Docker.
+Phase 1 retains a single-process API + built React deployment. The future autonomous worker is a separately supervised AMIS subsystem; OpenRouter inference is server-side. Market-data and broker connectors are independent. Live control surfaces require authentication before remote exposure.
 
 ## References
 

@@ -13,7 +13,6 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from atos.ai import ATOSAI, LMStudioConfig, create_atos_ai
 from atos.config import Settings, current_settings
 from atos.db.repository import DatasetRepository, RunRepository
 from atos.journal.store import JournalStore
@@ -52,22 +51,6 @@ def get_backtest_service(settings: SettingsDep) -> BacktestService:
     return BacktestService(settings)
 
 
-def get_atos_ai(
-    settings: Annotated[Settings | None, Depends(get_settings)] = None,
-) -> ATOSAI:
-    """Construct a configured assistant; callers must close its LM clients."""
-    settings = settings or get_settings()
-    return create_atos_ai(
-        prompts_root=settings.data_dir / "prompts",
-        rag_db=settings.db_path,
-        lm_config=LMStudioConfig(
-            base_url=str(settings.lm_base_url),
-            model=settings.lm_model,
-            timeout=settings.lm_timeout,
-        ),
-    )
-
-
 __all__ = [
     "get_settings",
     "SettingsDep",
@@ -77,5 +60,4 @@ __all__ = [
     "get_run_repository",
     "get_journal_store",
     "get_backtest_service",
-    "get_atos_ai",
 ]
