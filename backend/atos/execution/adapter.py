@@ -19,6 +19,8 @@ class ExecutionAdapter(ABC):
 
     submit() returns a synchronous acknowledgement; actual fills arrive
     as canonical events via on_event(callback).
+    REJECTED means the venue definitively did not accept or fill the order.
+    If the outcome is uncertain, raise an exception for the runtime to handle.
     """
 
     @abstractmethod
