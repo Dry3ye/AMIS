@@ -42,9 +42,21 @@ class HypothesisCreatedEvent(DomainEvent):
 
 
 class OrderSubmittedEvent(DomainEvent):
-    """An execution plan was submitted to an adapter."""
+    """The runtime attempted to submit an execution plan to an adapter."""
 
     event_type: str = "order.submitted"
+
+
+class OrderAcknowledgedEvent(DomainEvent):
+    """The adapter acknowledged a submission; fills are reported separately."""
+
+    event_type: str = "order.acknowledged"
+
+
+class OrderSubmissionUncertainEvent(DomainEvent):
+    """The runtime could not establish whether the venue accepted the order."""
+
+    event_type: str = "order.submission_uncertain"
 
 
 class OrderFilledEvent(DomainEvent):
@@ -68,6 +80,8 @@ __all__ = [
     "IntentRejectedEvent",
     "HypothesisCreatedEvent",
     "OrderSubmittedEvent",
+    "OrderAcknowledgedEvent",
+    "OrderSubmissionUncertainEvent",
     "OrderFilledEvent",
     "OrderRejectedEvent",
 ]
