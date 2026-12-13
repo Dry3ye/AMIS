@@ -103,6 +103,10 @@ def run_demo(output_dir: Path | None = None) -> dict[str, Any]:
     exported = export_run(db_path, result.run_id, directory)
     trades_path = Path(str(exported["trades_path"]))
     manifest = dict(result.manifest)
+    # The standalone export writes the stored envelope (run_id, config_hash,
+    # manifest). The demo adds its own labelling, so keep the identity at the top
+    # level too: an artefact that cannot name its run is not evidence.
+    manifest["run_id"] = result.run_id
     manifest["demo"] = {
         "generated_at": datetime.now(UTC).isoformat(),
         "dataset_checksum": checksum,

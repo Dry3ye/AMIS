@@ -24,6 +24,8 @@ def test_demo_reports_are_self_describing_as_fixture(tmp_path: Path) -> None:
     assert manifest["demo"]["fixture_source"] == "fixture"
     assert "not a profitability result" in manifest["demo"]["note"].lower()
     assert manifest["demo"]["dataset_checksum"] == summary["checksum"]
+    # The artefact must name its own run; otherwise it is an orphan file.
+    assert manifest["run_id"] == summary["run_id"]
 
 
 def test_demo_is_deterministic_across_isolated_databases(tmp_path: Path) -> None:
