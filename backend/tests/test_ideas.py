@@ -100,7 +100,9 @@ def test_draft_and_blockers(client, monkeypatch, provider):
         )
 
     assert submit().json()["rule"]["trigger"] == "momentum"
-    draft["unsupported"] = ["FVG"]
+    draft["rule"] = Rule(version="v2", confirmation="fvg_retest", wait_bars=6).model_dump()
+    assert submit().json()["rule"]["confirmation"] == "fvg_retest"
+    draft["unsupported"] = ["FVG midpoint limit"]
     assert submit().json()["rule"] is None
     draft["rule"] = {"python": "run()"}
     assert submit().status_code == 422

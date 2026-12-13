@@ -113,7 +113,7 @@ class SessionStrategy:
                 history_closes=tuple(self._history_closes),
                 session_index=len(session_bars) - 1,
             )
-            candidates = self._candidates(ctx)
+            candidates = self._window_candidates(ctx, key, bar.timestamp)
             if not candidates:
                 continue
             chosen, suppressed = self._choose(candidates)
@@ -159,6 +159,11 @@ class SessionStrategy:
             cursor -= 1
         run.reverse()
         return run
+
+    def _window_candidates(
+        self, ctx: ModelContext, key: tuple[str, str], when: datetime
+    ) -> list[ModelCandidate]:
+        return self._candidates(ctx)
 
     def _candidates(self, ctx: ModelContext) -> list[ModelCandidate]:
         found: list[ModelCandidate] = []

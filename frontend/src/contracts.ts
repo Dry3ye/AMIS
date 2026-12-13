@@ -676,7 +676,7 @@ export const API_COMPONENTS: ComponentContract[] = [
     name: "Rule",
     kind: "object",
     required: [],
-    properties: {"direction": "string", "location": "string", "lookback": "integer", "session": "string", "stop_atr": "number", "target_r": "number", "threshold": "number", "trigger": "string", "version": "string"} as Record<string, string>,
+    properties: {"confirmation": "string", "direction": "string", "location": "string", "lookback": "integer", "session": "string", "stop_atr": "number", "target_r": "number", "threshold": "number", "trigger": "string", "version": "string", "wait_bars": "integer"} as Record<string, string>,
   },
   {
     name: "RunListItem",

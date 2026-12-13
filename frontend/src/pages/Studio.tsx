@@ -18,7 +18,16 @@ const defaults = {
   stop_atr: 1.5,
   target_r: 1.5,
 };
-export type Rule = typeof defaults;
+export type Rule = typeof defaults & { confirmation?: string; wait_bars?: number };
+const confirmations: Record<string, string> = {
+  none: "Immediate signal",
+  fvg: "Fair value gap",
+  fvg_retest: "Fair value gap then retest",
+  close_break: "Close beyond the previous candle",
+  engulfing: "Engulf the previous body",
+};
+const minimumWait = (kind: string) =>
+  kind === "fvg_retest" ? 3 : kind === "fvg" ? 2 : 1;
 type Saved = {
   label: string;
   rule_id: string;
@@ -52,7 +61,7 @@ function call<T>(path: string, body?: unknown) {
 export function Studio() {
   const [data, setData] = useState<DatasetSummary[]>([]);
   const [saved, setSaved] = useState<Saved[]>([]);
-  const [rule, setRule] = useState(defaults);
+  const [rule, setRule] = useState<Rule>(defaults);
   const [name, setName] = useState("Gold idea");
   const [dataset, setDataset] = useState("");
   const [generation, setGeneration] = useState(0);
@@ -110,6 +119,8 @@ export function Studio() {
       setContext(
         [
           dataset || "Synthetic XAUUSD",
+          rule.trigger,
+          rule.confirmation ? confirmations[rule.confirmation] + " within " + rule.wait_bars + " bars" : "Immediate",
           rule.direction,
           rule.session,
           rule.location,
@@ -180,7 +191,7 @@ export function Studio() {
         <input
           type="number"
           required
-          step={key === "lookback" ? 1 : "any"}
+          step={key === "lookback" || key === "wait_bars" ? 1 : "any"}
           min={min}
           max={max}
           value={Number.isNaN(rule[key]) ? "" : rule[key]}
@@ -221,6 +232,27 @@ export function Studio() {
         }}
       >
         <fieldset disabled={busy}>
+          <div className="studio-actions">
+            <button
+              type="button"
+              className="button button-compact"
+              onClick={() => {
+                setRule({
+                  ...defaults,
+                  version: "v2",
+                  trigger: "rejection",
+                  threshold: 0,
+                  confirmation: "fvg_retest",
+                  wait_bars: 6,
+                });
+                setName("Sweep and first gap retest");
+                setError("");
+                setNote("Example loaded. Check the dataset, costs and rules before running.");
+              }}
+            >
+              Load sweep → gap → retest example
+            </button>
+          </div>
           <div className="studio-grid">
             <label className="form-label">
               Saved versions
@@ -280,6 +312,29 @@ export function Studio() {
               </select>
             </label>
             {pick("trigger", "Trigger", Object.keys(descriptions))}
+            <label className="form-label">
+              Confirmation
+              <select
+                value={rule.confirmation ?? "none"}
+                onChange={(e) => {
+                  const kind = e.target.value;
+                  const next = { ...rule, version: kind === "none" ? "v1" : "v2" };
+                  if (kind === "none") {
+                    delete next.confirmation;
+                    delete next.wait_bars;
+                  } else {
+                    next.confirmation = kind;
+                    next.wait_bars = Math.max(minimumWait(kind), rule.wait_bars || 6);
+                  }
+                  setRule(next);
+                }}
+              >
+                {Object.entries(confirmations).map(([k, label]) => (
+                  <option key={k} value={k}>{label}</option>
+                ))}
+              </select>
+            </label>
+            {rule.confirmation && numeric("wait_bars", "Confirm within · bars", minimumWait(rule.confirmation), 24)}
             {pick("direction", "Direction", ["both", "long", "short"])}
             {pick("session", "Session", ["both", "London", "NewYork"])}
             {pick("location", "Range location", ["any", "value", "extension"])}
@@ -293,6 +348,14 @@ export function Studio() {
             midpoint and sells above it. Extension reverses this filter. One
             signal per selected session.
           </p>
+          {rule.confirmation && (
+            <p className="study-caption">
+              The first setup fixes direction for {rule.wait_bars} more M5 bars.
+              {rule.confirmation.startsWith("fvg") && " The first directional three-bar gap must start on or after the setup."}
+              {rule.confirmation === "fvg_retest" && " Wait for a later touch. A close through the far edge cancels it."}
+              {" "}Enter at the next open after confirmation. The ATR stop uses the confirmation close.
+            </p>
+          )}
           <details>
             <summary>Costs · {costs.join(" / ")} · fixed one unit</summary>
             <div className="studio-grid">
@@ -397,7 +460,7 @@ export function Studio() {
                             "/session-lab?run=" + encodeURIComponent(r.run_id)
                           }
                         >
-                          {d?.trigger} · {d?.lookback} · {d?.threshold}
+                          {d?.trigger}{d?.confirmation && " → " + d.confirmation} · {d?.lookback} · {d?.threshold}
                           <br />
                           {r.run_id}
                         </Link>
@@ -461,14 +524,20 @@ function JsonEditor({
           try {
             const v = JSON.parse(text);
             const choices = {
-              version: ["v1"],
+              version: ["v1", "v2"],
               trigger: Object.keys(descriptions),
               direction: ["both", "long", "short"],
               session: ["both", "London", "NewYork"],
               location: ["any", "value", "extension"],
             };
             if (
-              Object.keys(v).length !== Object.keys(defaults).length ||
+              Object.keys(v).length !== Object.keys(defaults).length + (v.version === "v2" ? 2 : 0) ||
+              (v.version === "v2" && (
+                !Object.keys(confirmations).includes(v.confirmation) ||
+                v.confirmation === "none" ||
+                !Number.isInteger(v.wait_bars) ||
+                v.wait_bars < minimumWait(v.confirmation) || v.wait_bars > 24
+              )) ||
               Object.entries(choices).some(([k, c]) => !c.includes(v[k])) ||
               ["threshold", "lookback", "stop_atr", "target_r"].some(
                 (k) => !Number.isFinite(v[k]),
@@ -477,7 +546,7 @@ function JsonEditor({
               throw Error();
             apply(v);
           } catch {
-            setError("Use the complete v1 rule format shown above.");
+            setError("Use the complete v1 or v2 rule format shown above.");
           }
         }}
       >

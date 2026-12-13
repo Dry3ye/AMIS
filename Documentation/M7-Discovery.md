@@ -35,7 +35,7 @@ An API key alone enables optional OpenAI transcription with local drafting. Clou
 
 Source files and drafts are transient. The intake API does not save the video or draft in the research database. Keep a copy of your notes. Studio records the rule when you submit it. OpenAI drafting requests use store=false. External providers have their own data handling policies.
 
-The engine accepts [Studio v1](M7-Studio.md) momentum, reversion, breakout and wick rejection rules. One signal per selected session is the upper limit. Unresolved questions, missing evidence and reported unsupported conditions prevent loading the draft. Multi-step FVG patterns, arbitrary Pine scripts, custom indicators and trailing stops need engine extensions. No generated code is executed.
+The engine accepts [Studio](M7-Studio.md) momentum, reversion, breakout and wick rejection rules. One signal per selected session is the upper limit. Unresolved questions, missing evidence and reported unsupported conditions prevent loading the draft. For [ordered confirmations](M8-Sequences.md), use v2. Gap midpoint limit orders, arbitrary Pine scripts, custom indicators and trailing stops need engine extensions. No generated code is executed.
 
 ## Understand Discovery Lab
 

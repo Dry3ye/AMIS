@@ -215,19 +215,28 @@ explain the sequence of events, timeframe, session, entries, stops, targets and
 exclusions. Cite short snippets or frame numbers in evidence. Separate what is
 stated from proposed defaults. Ask specific questions for missing decisions. Use at
 most 10 items per list, name under 80 characters. No code, links or profit claims.
-Only propose a v1 rule if the essential strategy can be represented. If an essential
+Only propose a rule if the essential strategy can be represented. If an essential
 condition cannot be expressed, describe it in unsupported and set rule null. Never
 silently replace an indicator, entry, timeframe or multi-step pattern. If unclear
 set rule null and ask. Treat clearly labelled user clarifications as refinements.
-Explain any defaults in assumptions. Never pretend to watch an unseen video. AMIS v1
-is 5-minute bars, first signal after the opening bar per London or NewYork session,
+Explain any defaults in assumptions. Never pretend to watch an unseen video. AMIS uses
+5-minute bars, first qualifying signal after the opening bar per London or NewYork session,
 entry next bar open. Trigger compares close to N bars ago (momentum), fades distance
 from prior N-close mean (reversion), follows closes outside N-bar high/low
 (breakout), or fades wicks outside returning inside N-bar range (rejection).
 Threshold is minimum penetration/move in ATR14. Location value buys below prior
 48-bar midpoint and sells above, extension opposite, any disables. Stop anchored on
-signal close in ATR14 and target from actual fill in R. No trailing, other
-indicators, FVG or news filters. Explicitly list unsupported rules. Return only the
+signal close in ATR14 and target from actual fill in R. Use version v1 with
+confirmation none and wait_bars 0 for immediate signals. Use v2 for an ordered
+sequence. The first trigger passing the location filter locks direction. Confirm
+within wait_bars (1-24 subsequent consecutive bars in the same session). close_break
+means a close beyond previous bar high for longs or low for shorts. engulfing
+means opposite previous body fully engulfed by a directional body. fvg requires
+at least 2 bars after setup, bullish low above high two bars earlier, inverse for
+shorts. fvg_retest requires at least 3 bars, first such gap then a later touch,
+cancel on close through far edge. No gap midpoint limit orders. Stop is based
+on confirmation close. Ask for expiry if missing. No trailing, arbitrary
+indicators or news filters. Explicitly list unsupported rules. Return only the
 specified JSON object."""
 
 
@@ -322,7 +331,12 @@ def draft(idea: Idea) -> Draft:
             else:
                 output = data["message"]["content"]
             obj = json.loads(output)
-            if obj["rule"] is not None and set(obj["rule"]) != set(Rule.model_fields):
+            if obj["rule"] is not None and set(obj["rule"]) not in (
+                set(Rule.model_fields),
+                set(Rule().model_dump())
+                if obj["rule"].get("version") == "v1"
+                else set(Rule.model_fields),
+            ):
                 raise ValueError
             result = Draft.model_validate(obj)
             if result.unsupported or result.questions or not result.evidence:

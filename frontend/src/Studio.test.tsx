@@ -65,3 +65,24 @@ it("registers a rule and runs each candidate against the selected M5 dataset", a
     "/session-lab?run=run.e",
   );
 });
+
+it("loads a sequence without submitting and returns to the original v1 shape", async () => {
+  window.history.pushState({}, "", "/studio");
+  const fetch = vi.fn(async (url: string) =>
+    Response.json(url.endsWith("/options") ? { providers: [], links: false, audio: false } : []),
+  );
+  vi.stubGlobal("fetch", fetch);
+  render(<App />);
+  await screen.findByText(/AI needs a model/);
+  const before = fetch.mock.calls.length;
+  fireEvent.click(screen.getByText(/Load sweep/));
+  const read = () => JSON.parse((screen.getByLabelText("Rule JSON") as HTMLTextAreaElement).value);
+  expect(read()).toMatchObject({ version: "v2", trigger: "rejection", confirmation: "fvg_retest", wait_bars: 6 });
+  fireEvent.change(screen.getByLabelText(/Confirm within/), { target: { value: "9" } });
+  expect(read().wait_bars).toBe(9);
+  fireEvent.change(screen.getByLabelText("Confirmation"), { target: { value: "none" } });
+  expect(read().version).toBe("v1");
+  expect(read()).not.toHaveProperty("confirmation");
+  expect(read()).not.toHaveProperty("wait_bars");
+  expect(fetch.mock.calls.length).toBe(before);
+});

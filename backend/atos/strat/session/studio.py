@@ -1,10 +1,11 @@
 """Versioned, closed-vocabulary strategies over completed bars only."""
 
 import hashlib
-from datetime import datetime
-from typing import Literal
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from atos.domain.sessions import SessionWindow
 from atos.strat.session.config import SessionConfig
@@ -15,7 +16,7 @@ from atos.strat.session.strategy import SessionStrategy
 
 class Rule(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False, strict=True)
-    version: Literal["v1"] = "v1"
+    version: Literal["v1", "v2"] = "v1"
     trigger: Literal["momentum", "reversion", "breakout", "rejection"] = "momentum"
     lookback: int = Field(12, ge=3, le=48)
     threshold: float = Field(0.5, ge=0, le=5)
@@ -25,13 +26,34 @@ class Rule(BaseModel):
     stop_atr: float = Field(1.5, ge=0.7, le=2.5)
     target_r: float = Field(1.5, ge=0.5, le=5)
 
+    confirmation: Literal["none", "fvg", "fvg_retest", "close_break", "engulfing"] = Field(
+        "none", exclude_if=lambda v: v == "none"
+    )
+    wait_bars: int = Field(0, ge=0, le=24, exclude_if=lambda v: v == 0)
+
+    @model_validator(mode="after")
+    def consistent(self) -> Self:
+        if self.version == "v1":
+            if self.confirmation != "none" or self.wait_bars:
+                raise ValueError("v1 requires no confirmation and zero wait")
+        elif self.confirmation == "none" or self.wait_bars < (
+            3 if self.confirmation == "fvg_retest" else 2 if self.confirmation == "fvg" else 1
+        ):
+            raise ValueError("Choose a confirmation and allow enough bars for it to form")
+        return self
+
     @property
     def key(self) -> str:
         return "studio." + hashlib.sha256(self.model_dump_json().encode()).hexdigest()[:16]
 
     def hypothesis(self) -> str:
+        sequence = (
+            ""
+            if self.version == "v1"
+            else f" then {self.confirmation} within {self.wait_bars} bars"
+        )
         return (
-            f"{self.trigger} over {self.lookback} bars with {self.location} location "
+            f"{self.trigger}{sequence} over {self.lookback} bars with {self.location} location "
             f"has positive mean net R in {self.session} ({self.direction})."
         )
 
@@ -55,11 +77,89 @@ def generate(seed: Rule, round_number: int) -> list[Rule]:
     return children
 
 
+@dataclass
+class Pending:
+    side: str
+    start: int
+    last: datetime
+    zone: tuple[float, float] | None = None
+    formed: int = 0
+
+
 class StudioStrategy(SessionStrategy):
     def __init__(self, config: SessionConfig, sessions: tuple[SessionWindow, ...], rule: Rule):
         super().__init__(config, sessions)
         self.rule = rule
         self.key = rule.key
+        self.pending: dict[tuple[str, str], Pending] = {}
+
+    def _window_candidates(
+        self, ctx: ModelContext, key: tuple[str, str], when: datetime
+    ) -> list[ModelCandidate]:
+        if self.rule.version == "v1":
+            return self._candidates(ctx)
+        # Keep independent clocks for overlapping session windows.
+        for old in list(self.pending):
+            if old[0] == key[0] and old != key:
+                del self.pending[old]
+        state = self.pending.get(key)
+        i = ctx.session_index
+        if state and (
+            when - state.last != timedelta(minutes=5) or i - state.start > self.rule.wait_bars
+        ):
+            del self.pending[key]
+            state = None
+        if state is None:
+            setup = self._candidates(ctx)
+            if setup:
+                self.pending[key] = Pending(setup[0].side, i, when)
+            return []
+        state.last = when
+        long = state.side == "long"
+        prev, bar = ctx.bars[-2:]
+        kind = self.rule.confirmation
+        age = i - state.start
+        if kind == "close_break":
+            confirmed = bar.close > prev.high if long else bar.close < prev.low
+        elif kind == "engulfing":
+            confirmed = (
+                (prev.close < prev.open and bar.open <= prev.close and bar.close >= prev.open)
+                if long
+                else (prev.close > prev.open and bar.open >= prev.close and bar.close <= prev.open)
+            )
+        elif state.zone is None:
+            if age < 2:
+                return []
+            first = ctx.bars[-3]
+            low, high = (first.high, bar.low) if long else (bar.high, first.low)
+            if high <= low:
+                return []
+            state.zone = (low, high)
+            state.formed = i
+            confirmed = kind == "fvg"
+        else:
+            low, high = state.zone
+            if bar.close < low if long else bar.close > high:
+                del self.pending[key]
+                return []
+            confirmed = bar.low <= high and bar.high >= low
+        if not confirmed:
+            return []
+        del self.pending[key]
+        scale = atr(ctx.history_highs, ctx.history_lows, ctx.history_closes)
+        if not scale or scale <= 0:
+            return []
+        anchor = bar.close + (-1 if long else 1) * scale * (
+            self.rule.stop_atr - self.config.stop_buffer_atr
+        )
+        details = {"atr": scale, "setup_bar": state.start + 1, "waited_bars": age}
+        if state.zone:
+            details.update(gap_low=state.zone[0], gap_high=state.zone[1], gap_bar=state.formed + 1)
+        return [
+            ModelCandidate(
+                self.key, state.side, anchor, f"{self.rule.trigger} then {kind}", details=details
+            )
+        ]
 
     def _active_windows(self, when: datetime) -> list[SessionWindow]:
         return [w for w in super()._active_windows(when) if self.rule.session in ("both", w.name)]

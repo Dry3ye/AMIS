@@ -10,6 +10,8 @@ import "./Discovery.css";
 type Saved = { rule_id: string; label: string };
 type Rule = {
   trigger: string;
+  confirmation?: string;
+  wait_bars?: number;
   lookback: number;
   threshold: number;
   stop_atr: number;
@@ -115,7 +117,7 @@ function rowsTable(rows: Entry[], onSeed: (r: Entry) => void) {
                   className="inline-link"
                   to={"/session-lab?run=" + encodeURIComponent(r.run_id)}
                 >
-                  #{r.index} · {r.rule.trigger} ↗
+                  #{r.index} · {r.rule.trigger}{r.rule.confirmation && " → " + r.rule.confirmation + " (" + r.rule.wait_bars + " bars)"} ↗
                 </Link>
                 <br />
                 <small>
