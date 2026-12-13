@@ -5,7 +5,7 @@ VENV ?= $(CURDIR)/.venv
 PY := $(VENV)/bin/python
 UV := $(VENV)/bin/uv
 
-.PHONY: install test test-backend test-frontend lint typecheck build dist check check-lock lock dev-api dev-web
+.PHONY: install test test-backend test-frontend lint typecheck build dist check check-lock lock dev-api dev-web demo-session
 
 install:
 	$(PYTHON) -m venv "$(VENV)"
@@ -49,6 +49,13 @@ lock:
 	cd backend && "$(UV)" lock
 	cd backend && "$(UV)" export --locked --no-header --no-emit-project -o requirements.txt
 	cd backend && "$(UV)" export --locked --no-header --no-emit-project --extra dev -o requirements-dev.txt
+
+# Offline end-to-end research demo: import -> validate -> strategy -> fills ->
+# persisted report -> export, in an isolated temporary database. Uses the
+# labelled deterministic fixture, so nothing here is a live-data or
+# profitability claim. Point --dataset-id at a verified import for real work.
+demo-session:
+	cd backend && "$(PY)" -m atos.research.demo
 
 dev-api:
 	cd backend && "$(VENV)/bin/uvicorn" atos.main:app --reload --host 127.0.0.1 --no-access-log

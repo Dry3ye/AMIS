@@ -23,7 +23,7 @@ from atos.domain.research_instruments import (
     research_instruments,
     research_mapping,
 )
-from atos.errors import ValidationError
+from atos.errors import ConflictError, ValidationError
 from atos.services.dataset_spec import build_spec
 from atos.services.imports import (
     MAX_IMPORT_ROWS,
@@ -246,7 +246,9 @@ def test_duplicate_imports_are_rejected_without_extra_rows(tmp_path: Path) -> No
         timeframe="5m",
         acknowledge_naive_utc=False,
     )
-    with pytest.raises(ValidationError):
+    # Duplicate ids are a state conflict (409), not a malformed request (422) —
+    # the same taxonomy the legacy dataset repository uses.
+    with pytest.raises(ConflictError):
         service.import_csv(
             data,
             dataset_id="ds.dup",

@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from atos.errors import ValidationError
 from atos.research.execution_costs import ResearchCosts
 from atos.research.session_sim import (
     ExecutionPolicy,
@@ -48,6 +49,33 @@ class ScriptedStrategy:
                 signal_close=bar.close,
                 stop_price=payload["stop"],
                 target_price=payload["target"],
+            )
+        ]
+
+
+class ScriptedRStrategy(ScriptedStrategy):
+    """Scripted strategy that also publishes the intended R multiple."""
+
+    def __init__(self, signals: dict[int, dict], *, target_r: float) -> None:
+        super().__init__(signals)
+        self.target_r = target_r
+
+    def __call__(self, index: int, bars: Sequence[SessionBar]) -> list[Signal]:
+        payload = self.signals.get(index)
+        if payload is None or index >= len(bars):
+            return []
+        bar = bars[index]
+        return [
+            Signal(
+                side=payload["side"],
+                model="scripted",
+                session_name="London",
+                session_date=bar.timestamp.date().isoformat(),
+                signal_time=bar.timestamp,
+                signal_close=bar.close,
+                stop_price=payload["stop"],
+                target_price=payload["target"],
+                metadata={"target_r": self.target_r},
             )
         ]
 
@@ -420,3 +448,75 @@ def test_result_exposes_counters_and_status() -> None:
         "signal_time",
     ):
         assert key in payload
+
+
+# ---------------------------------------------------------------------------
+# Target anchoring
+# ---------------------------------------------------------------------------
+
+
+def test_target_is_anchored_to_the_executed_entry_by_default() -> None:
+    """A 1.5R target must be 1.5R from the fill, not from the decision close.
+
+    The next bar opens 3.0 above the signal close, so a close-anchored target
+    would be only ~0.5R away from the fill.
+    """
+    bars = _bars(
+        [
+            (100.0, 100.2, 99.8, 100.0),
+            (103.0, 103.2, 102.8, 103.0),  # entry gaps up to 103
+            (103.0, 110.0, 102.9, 109.0),
+        ]
+    )
+    signal = {
+        "side": "long",
+        "stop": 99.0,
+        "target": 101.5,  # 1.5R from the signal close of 100
+    }
+    strategy = ScriptedRStrategy(
+        {
+            0: signal,
+        },
+        target_r=1.5,
+    )
+    simulator = SessionSimulator(
+        economics=ECONOMICS,
+        costs=ResearchCosts(),
+        sizing=SizingPolicy(mode="fixed_units", units=1.0),
+        execution=ExecutionPolicy(),
+        timeframe="5m",
+    )
+    result = simulator.run(bars, strategy)
+    trade = result.trades[0]
+    assert trade.entry_price == pytest.approx(103.0)
+    risk = abs(trade.entry_price - trade.stop_price)
+    reward = abs(trade.target_price - trade.entry_price)
+    assert reward / risk == pytest.approx(1.5, abs=0.02)
+
+
+def test_signal_close_anchoring_keeps_the_decided_level() -> None:
+    bars = _bars(
+        [
+            (100.0, 100.2, 99.8, 100.0),
+            (103.0, 103.2, 102.8, 103.0),
+            (103.0, 110.0, 102.9, 109.0),
+        ]
+    )
+    strategy = ScriptedRStrategy({0: {"side": "long", "stop": 99.0, "target": 101.5}}, target_r=1.5)
+    simulator = SessionSimulator(
+        economics=ECONOMICS,
+        costs=ResearchCosts(),
+        sizing=SizingPolicy(mode="fixed_units", units=1.0),
+        execution=ExecutionPolicy(target_anchor="signal_close"),
+        timeframe="5m",
+    )
+    result = simulator.run(bars, strategy)
+    trade = result.trades[0]
+    # 101.5 snapped to the 0.01 tick grid is 101.51 for a long target: the
+    # protective side wins over the exact arithmetic level.
+    assert trade.target_price == pytest.approx(101.51)
+
+
+def test_unknown_target_anchor_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="target_anchor"):
+        ExecutionPolicy(target_anchor="midpoint")

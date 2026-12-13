@@ -218,6 +218,7 @@ class SessionStrategy:
             metadata={
                 "reason": candidate.reason,
                 "stop_distance_atr": round(stop_distance / atr_value, 6),
+                "target_r": self.config.target_r,
                 "anchor": candidate.stop_anchor,
                 "session_bar": len(ctx.bars),
                 "exchange_timezone": window.timezone,

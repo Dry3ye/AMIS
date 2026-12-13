@@ -114,6 +114,12 @@ class ExecutionPolicy:
     time_exit_bars: int | None = None
     max_signal_hold_bars: int = 1
     end_of_data: str = "close_last"
+    # Where the profit target is anchored. ``signal_close`` keeps the level the
+    # strategy decided on; ``entry`` re-expresses the same R multiple from the
+    # executed entry, which is what makes a 1.5R target actually 1.5R when the
+    # next open gaps away from the decision close. ``entry`` is the default for
+    # research because a target study is otherwise not measuring what it claims.
+    target_anchor: str = "entry"
 
     def __post_init__(self) -> None:
         if self.mode not in EXECUTION_MODES:
@@ -126,6 +132,8 @@ class ExecutionPolicy:
             raise ValidationError("max_signal_hold_bars must be at least 1")
         if self.end_of_data not in ("close_last", "leave_open"):
             raise ValidationError("end_of_data must be 'close_last' or 'leave_open'")
+        if self.target_anchor not in ("entry", "signal_close"):
+            raise ValidationError("target_anchor must be 'entry' or 'signal_close'")
 
 
 @dataclass(frozen=True)
@@ -633,8 +641,16 @@ class SessionSimulator:
             side="long_stop" if signal.side == "long" else "short_stop",
             entry=fill.price,
         )
+        target_reference = signal.target_price
+        if self.execution.target_anchor == "entry":
+            # Preserve the intended R multiple from the executed entry instead of
+            # the decision close. The stop is untouched: it is a structural level.
+            r_multiple = signal.metadata.get("target_r")
+            if r_multiple:
+                sign = 1.0 if signal.side == "long" else -1.0
+                target_reference = fill.price + sign * float(r_multiple) * abs(fill.price - stop)
         target = round_to_tick(
-            signal.target_price,
+            target_reference,
             self.economics.tick_size,
             side="long_target" if signal.side == "long" else "short_target",
             entry=fill.price,
