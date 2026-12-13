@@ -1,3 +1,4 @@
+import { IdeaBuilder } from "./IdeaBuilder";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../components/UI";
@@ -17,7 +18,7 @@ const defaults = {
   stop_atr: 1.5,
   target_r: 1.5,
 };
-type Rule = typeof defaults;
+export type Rule = typeof defaults;
 type Saved = {
   label: string;
   rule_id: string;
@@ -194,6 +195,17 @@ export function Studio() {
         eyebrow="RESEARCH WORKSPACE / STUDIO"
         title="Strategy Studio"
         description="Build a five-minute strategy or discover variations. Research only."
+      />
+      <IdeaBuilder
+        locked={busy}
+        apply={(value, label) => {
+          setRule(value);
+          setName(label);
+          setError("");
+          setNote(
+            "AI draft loaded. Review the controls and select your dataset before testing.",
+          );
+        }}
       />
       <form
         className="panel research-chat studio"

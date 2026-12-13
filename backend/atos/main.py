@@ -16,8 +16,10 @@ from atos.api import journal_router
 from atos.api import router as api_router
 from atos.api.campaign_routes import router as campaign_router
 from atos.api.deps import SettingsDep, get_settings
+from atos.api.discovery import router as discovery_router
 from atos.api.errors import install_error_handlers
 from atos.api.history import router as history_router
+from atos.api.ideas import router as ideas_router
 from atos.api.intelligence import router as intelligence_router
 from atos.api.mt5_demo_routes import router as mt5_demo_router
 from atos.api.request_context import AtosApplication
@@ -27,6 +29,7 @@ from atos.api.schemas import HealthResponse
 from atos.api.studio import router as studio_router
 from atos.db.migrate import migrate
 from atos.observability import configure_logging
+from atos.services.discovery import recover
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +42,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings.log_level)
     try:
-        migrate(settings.db_path)
+        schema_version = migrate(settings.db_path)
+        if schema_version >= 6:  # research_jobs first exists in migration 006
+            recover(settings.db_path)
     except Exception as exc:
         logger.error("application.startup_failed", extra={"error_type": type(exc).__name__})
         raise
@@ -66,6 +71,8 @@ app.include_router(campaign_router)
 app.include_router(intelligence_router)
 app.include_router(studio_router)
 app.include_router(history_router)
+app.include_router(ideas_router)
+app.include_router(discovery_router)
 
 
 @app.get("/api/health", response_model=HealthResponse, include_in_schema=False, deprecated=True)

@@ -15,6 +15,8 @@ it("registers a rule and runs each candidate against the selected M5 dataset", a
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
       let data: unknown = [];
+      if (url.endsWith("/ideas/options"))
+        data = { providers: [], links: false, audio: false };
       if (url.endsWith("/datasets"))
         data = [{ dataset_id: "gold", symbol: "XAUUSD", timeframe: "5m" }];
       if (url.endsWith("/rules")) {

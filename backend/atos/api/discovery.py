@@ -1,0 +1,45 @@
+"""Local discovery control plane. Campaigns are strictly exploratory."""
+
+from typing import Any
+
+from fastapi import APIRouter, BackgroundTasks, Depends
+
+from atos.api.deps import DbPathDep
+from atos.api.intelligence import require_client
+from atos.db.campaign_repository import JobRepository
+from atos.research.discovery import Plan
+from atos.services import discovery as engine
+
+router = APIRouter(prefix="/api/v1/discovery", dependencies=[Depends(require_client)])
+
+
+@router.post("", status_code=202)
+def start(plan: Plan, db_path: DbPathDep, background: BackgroundTasks) -> dict[str, str]:
+    key = engine.submit(db_path, plan)
+    background.add_task(engine.execute, db_path, key)
+    return {"id": key}
+
+
+@router.get("")
+def catalog(db_path: DbPathDep) -> list[dict[str, str]]:
+    return engine.catalog(db_path)
+
+
+@router.get("/{key}")
+def detail(key: str, db_path: DbPathDep) -> dict[str, Any]:
+    job = engine.find(db_path, key)
+    return {**job.to_dict(), "rows": engine.history(db_path, key)}
+
+
+@router.post("/{key}/cancel")
+def cancel(key: str, db_path: DbPathDep) -> dict[str, str]:
+    job = engine.find(db_path, key)
+    JobRepository(db_path).request_cancel(job.job_id)
+    return {"id": key}
+
+
+@router.post("/{key}/resume", status_code=202)
+def resume(key: str, db_path: DbPathDep, background: BackgroundTasks) -> dict[str, str]:
+    engine.resume(db_path, key)
+    background.add_task(engine.execute, db_path, key)
+    return {"id": key}

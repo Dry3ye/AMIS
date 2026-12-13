@@ -2,6 +2,8 @@
 
 A local-first trading research platform with an event-sourced kernel, historical-data import,
 and a hypothesis-first research protocol. The autonomous bot is planned but not implemented yet.
+[AI Strategy Builder and Discovery Lab](Documentation/M7-Discovery.md) turn notes, captions or selected chart frames into reviewed M5 rules and search for variations.
+
 
 [Market Data downloads](Documentation/M7-History.md) retrieves paired Dukascopy quotes and builds five-minute history.
 

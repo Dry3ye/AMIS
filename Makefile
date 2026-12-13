@@ -71,3 +71,7 @@ dev-api:
 
 dev-web:
 	cd frontend && npm run dev
+
+.PHONY: video-tools
+video-tools:
+	"$(PY)" -m pip install --no-deps yt-dlp==2026.12.12
