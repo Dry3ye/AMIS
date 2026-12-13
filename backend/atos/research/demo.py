@@ -75,6 +75,9 @@ def run_demo(output_dir: Path | None = None) -> dict[str, Any]:
         instrument_id="XAUUSD",
         timeframe="5m",
         acknowledge_naive_utc=False,
+        # Marked synthetic at import so it can never be promoted to 'verified'
+        # by a self-comparison. Verified provenance is reserved for real feeds.
+        origin="synthetic",
     )
     print(
         f"  import: dataset={imported.dataset_id} rows={imported.rows} "

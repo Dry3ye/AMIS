@@ -122,6 +122,7 @@ class ImportService:
         acknowledge_naive_utc: bool,
         sessions: list[dict[str, object]] | None = None,
         now: datetime | None = None,
+        origin: str = "imported",
     ) -> tuple[list[ParsedBar], ValidationReport, DatasetSpec]:
         """Parse and validate CSV bytes; raises on blocking, whole-file problems."""
         if not filename.strip():
@@ -157,6 +158,7 @@ class ImportService:
             source_checksum=hashlib.sha256(data).hexdigest(),
             source_name=Path(filename).name,
             timeframe=timeframe,
+            origin=origin,
         )
         return bars, report, spec
 
@@ -171,6 +173,7 @@ class ImportService:
         acknowledge_naive_utc: bool,
         sessions: list[dict[str, object]] | None = None,
         now: datetime | None = None,
+        origin: str = "imported",
     ) -> PreviewResult:
         """Return a bounded preview without writing anything to the database."""
         bars, report, spec = self.parse(
@@ -181,6 +184,7 @@ class ImportService:
             acknowledge_naive_utc=acknowledge_naive_utc,
             sessions=sessions,
             now=now,
+            origin=origin,
         )
         ordered = sorted(bars, key=lambda bar: bar.timestamp)
         return PreviewResult(
@@ -219,6 +223,7 @@ class ImportService:
         acknowledge_naive_utc: bool,
         sessions: list[dict[str, object]] | None = None,
         now: datetime | None = None,
+        origin: str = "imported",
     ) -> ImportResult:
         """Atomically persist one dataset. Duplicate ids produce a 409."""
         dataset_id = dataset_id.strip()
@@ -232,6 +237,7 @@ class ImportService:
             acknowledge_naive_utc=acknowledge_naive_utc,
             sessions=sessions,
             now=now,
+            origin=origin,
         )
         if report.errors:
             raise ValidationError(_first_error_message(report))
@@ -245,6 +251,7 @@ class ImportService:
             source_checksum=spec.source_checksum,
             source_name=spec.source_name,
             timeframe=timeframe,
+            origin=origin,
         )
         mapping = research_mapping(instrument_id)
         ordered = sorted(bars, key=lambda bar: bar.timestamp)

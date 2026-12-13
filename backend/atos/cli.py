@@ -5,8 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from datetime import UTC
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from atos.config import LoggingSettings, current_settings
 from atos.connectivity.csv import CsvHistoricalDataProvider
@@ -14,6 +15,7 @@ from atos.connectivity.models import InstrumentMapping, InstrumentSpec
 from atos.connectivity.repository import MarketDataRepository, checksum_file
 from atos.db.migrate import migrate
 from atos.db.repository import DatasetRepository, RunRepository
+from atos.errors import NotFoundError
 from atos.observability import configure_logging
 from atos.services.backtest import BacktestService
 from atos.strat.statarb.pairs import PairsConfig
@@ -297,6 +299,177 @@ def run_target_selection(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_research_evaluate(args: argparse.Namespace) -> int:
+    """Score a persisted run's trades independently, with a bootstrap interval."""
+    from atos.db.spec_repository import ResearchRunRepository
+    from atos.research.evaluate import bootstrap, evaluate, outcomes_from_dicts
+
+    repository = ResearchRunRepository(_db_path(args))
+    # list_trades returns [] for an unknown run, which is indistinguishable from
+    # a run with no trades; require_run is what makes "not found" explicit.
+    try:
+        repository.require_run(args.run_id)
+    except NotFoundError as exc:
+        raise SystemExit(f"run not found: {args.run_id}") from exc
+    rows = repository.list_trades(args.run_id)
+    outcomes = outcomes_from_dicts(rows)
+    evaluation = evaluate(outcomes)
+    payload: dict[str, Any] = {
+        "run_id": args.run_id,
+        "evaluation": evaluation.to_dict(),
+    }
+    if args.bootstrap:
+        result = bootstrap(
+            outcomes,
+            resamples=args.resamples,
+            seed=args.seed,
+            scheme=args.scheme,
+            metrics=("expectancy_cash", "profit_factor"),
+        )
+        payload["bootstrap"] = result.to_dict()
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 0
+    report = evaluation
+    print(f"run {args.run_id}: {report.trades} closed trades")
+    profit_factor = "undefined" if report.profit_factor is None else f"{report.profit_factor:.4f}"
+    expectancy = "undefined" if report.expectancy_cash is None else f"{report.expectancy_cash:.5f}"
+    win_rate = "undefined" if report.win_rate is None else f"{report.win_rate:.3f}"
+    print(f"  net P&L            {report.net_pnl:>12.5f}")
+    print(f"  profit factor      {profit_factor}")
+    print(f"  expectancy         {expectancy} cash")
+    print(f"  win rate           {win_rate}")
+    print(f"  max closed DD      {report.max_closed_drawdown:>12.5f}")
+    print(f"  longest loss run   {report.longest_losing_streak}")
+    if "bootstrap" in payload:
+        for interval in payload["bootstrap"]["intervals"]:
+            print(
+                f"  {interval['metric']:<16} {interval['point']} "
+                f"[{interval['low']}, {interval['high']}] ({interval['confidence']:.0%}, "
+                f"{interval['scheme']} resampling, seed {payload['bootstrap']['seed']})"
+            )
+    print()
+    print("A confidence interval that straddles zero means the sample does not")
+    print("establish an edge, whatever the point estimate says.")
+    return 0
+
+
+def run_research_montecarlo(args: argparse.Namespace) -> int:
+    """Resample a run's trades to expose path risk and drawdown dispersion."""
+    from atos.db.spec_repository import ResearchRunRepository
+    from atos.research.evaluate import outcomes_from_dicts
+    from atos.research.montecarlo import compare_schemes
+
+    repository = ResearchRunRepository(_db_path(args))
+    try:
+        repository.require_run(args.run_id)
+    except NotFoundError as exc:
+        raise SystemExit(f"run not found: {args.run_id}") from exc
+    rows = repository.list_trades(args.run_id)
+    payload = {
+        "run_id": args.run_id,
+        "schemes": compare_schemes(outcomes_from_dicts(rows), runs=args.runs, seed=args.seed),
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 0
+    for scheme, result in payload["schemes"].items():
+        print(f"{scheme}:")
+        print(
+            f"  final equity   p05={result['p05_final']}  "
+            f"median={result['median_final']}  p95={result['p95_final']}"
+        )
+        print(
+            f"  max drawdown   mean={result['mean_max_drawdown']}  p95={result['p95_max_drawdown']}"
+        )
+        print(f"  P(loss)        {result['probability_of_loss']}")
+    print()
+    print("'shuffle' reorders the realised trades; 'bootstrap' also resamples their mix.")
+    print("A wide gap between them means a few trades carry the result.")
+    return 0
+
+
+def run_research_sensitivity(args: argparse.Namespace) -> int:
+    """1x/1.5x/2x cost sensitivity from the recorded per-trade costs."""
+    from atos.db.spec_repository import ResearchRunRepository
+    from atos.research.sensitivity import rescore
+
+    repository = ResearchRunRepository(_db_path(args))
+    try:
+        repository.require_run(args.run_id)
+    except NotFoundError as exc:
+        raise SystemExit(f"run not found: {args.run_id}") from exc
+    rows = repository.list_trades(args.run_id)
+    result = rescore(rows, multipliers=tuple(args.multipliers))
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+        return 0
+    print(f"run {args.run_id}: {result.method} cost sensitivity")
+    for scenario in result.scenarios:
+        ev = scenario.evaluation
+        pf = "undefined" if ev.profit_factor is None else f"{ev.profit_factor:.4f}"
+        print(
+            f"  x{scenario.multiplier:<4} net={ev.net_pnl:>10.5f} "
+            f"PF={pf:>9} wins={scenario.surviving_trades:3d} flipped={scenario.flipped_trades:3d}"
+        )
+    if result.breakeven_multiplier is not None:
+        print(f"  edge reaches zero at x{result.breakeven_multiplier:.3f} costs")
+    print()
+    print("Rescored, not re-simulated: fees and slippage scale, trade selection does not.")
+    return 0
+
+
+def run_research_verify(args: argparse.Namespace) -> int:
+    """Compare a dataset against an independent reference and record evidence."""
+    from datetime import datetime
+
+    from atos.data.providers import CsvFileAdapter, DownloadRequest
+    from atos.services.verification import VerificationService
+
+    def load(path: str) -> list[tuple[datetime, float]]:
+        adapter = CsvFileAdapter(path, instrument_id=args.instrument_id, timeframe=args.timeframe)
+        start = datetime(1970, 1, 1, tzinfo=UTC)
+        end = datetime(2100, 1, 1, tzinfo=UTC)
+        bars = adapter.fetch(DownloadRequest("csv", args.instrument_id, args.timeframe, start, end))
+        return [(bar.timestamp, bar.close) for bar in bars]
+
+    service = VerificationService(_db_path(args))
+    result = service.verify_dataset(
+        args.dataset_id,
+        candidate=service.bars(args.dataset_id),
+        reference=load(args.reference),
+        reference_source=args.reference_source,
+        reference_url=args.reference_url,
+        tolerance=args.tolerance,
+        checked_by=args.checked_by,
+    )
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        print(f"dataset {args.dataset_id}")
+        comparison = result["comparison"]
+        if comparison is None:
+            # The dataset was refused before any comparison ran (synthetic).
+            print(f"  comparison         not attempted ({result['reason']})")
+            print(f"  promoted           {result['promoted']} ({result['reason']})")
+            print(f"  {result['detail']}")
+            return 2
+        print(f"  overlaps           {comparison['overlaps']}")
+        print(f"  worst difference   {comparison['worst_difference']}")
+        print(
+            f"  outside tolerance  {comparison['bars_outside_tolerance']} "
+            f"of {comparison['overlaps']}"
+        )
+        print(f"  verdict            {comparison['verdict']}")
+        print(f"  promoted           {result['promoted']} ({result['reason']})")
+        if not result["promoted"]:
+            print(f"  {result['detail']}")
+            print()
+            print("LEFT AS 'imported'. A dataset becomes 'verified' only on a passing,")
+            print("sufficiently overlapped comparison against an independent source.")
+    return 0 if result["promoted"] else 2
+
+
 def run_session_export(args: argparse.Namespace) -> int:
     """Export a persisted run to trades.csv / report.json / manifest.json."""
     from atos.research.export import export_run
@@ -474,6 +647,55 @@ def build_parser() -> argparse.ArgumentParser:
     )
     session_export.add_argument("--db-path")
     session_export.set_defaults(func=run_session_export)
+
+    research = sub.add_parser("research", help="Quantitative research commands")
+    research_sub = research.add_subparsers(dest="research_command", required=True)
+
+    evaluate_cmd = research_sub.add_parser(
+        "evaluate", help="Score a run's trades with a bootstrap interval"
+    )
+    evaluate_cmd.add_argument("run_id")
+    evaluate_cmd.add_argument("--bootstrap", action="store_true", help="Add confidence intervals")
+    evaluate_cmd.add_argument("--resamples", type=int, default=1000)
+    evaluate_cmd.add_argument("--scheme", choices=("trade", "day"), default="trade")
+    evaluate_cmd.add_argument("--seed", type=int, default=7)
+    evaluate_cmd.add_argument("--db-path")
+    evaluate_cmd.add_argument("--json", action="store_true")
+    evaluate_cmd.set_defaults(func=run_research_evaluate)
+
+    mc_cmd = research_sub.add_parser(
+        "monte-carlo", help="Resample trades to expose path risk and drawdown dispersion"
+    )
+    mc_cmd.add_argument("run_id")
+    mc_cmd.add_argument("--runs", type=int, default=1000)
+    mc_cmd.add_argument("--seed", type=int, default=7)
+    mc_cmd.add_argument("--db-path")
+    mc_cmd.add_argument("--json", action="store_true")
+    mc_cmd.set_defaults(func=run_research_montecarlo)
+
+    sens_cmd = research_sub.add_parser(
+        "sensitivity", help="1x/1.5x/2x transaction-cost sensitivity"
+    )
+    sens_cmd.add_argument("run_id")
+    sens_cmd.add_argument("--multipliers", type=float, nargs="+", default=[1.0, 1.5, 2.0])
+    sens_cmd.add_argument("--db-path")
+    sens_cmd.add_argument("--json", action="store_true")
+    sens_cmd.set_defaults(func=run_research_sensitivity)
+
+    verify_cmd = research_sub.add_parser(
+        "verify", help="Verify a dataset against an independent reference CSV"
+    )
+    verify_cmd.add_argument("dataset_id")
+    verify_cmd.add_argument("--reference", required=True, help="Independent OHLCV CSV")
+    verify_cmd.add_argument("--reference-source", required=True, help="Name of the reference")
+    verify_cmd.add_argument("--reference-url")
+    verify_cmd.add_argument("--instrument-id", default="XAUUSD")
+    verify_cmd.add_argument("--timeframe", default="5m")
+    verify_cmd.add_argument("--tolerance", type=float, default=0.05)
+    verify_cmd.add_argument("--checked-by", default="")
+    verify_cmd.add_argument("--db-path")
+    verify_cmd.add_argument("--json", action="store_true")
+    verify_cmd.set_defaults(func=run_research_verify)
 
     return parser
 

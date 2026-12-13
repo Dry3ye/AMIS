@@ -27,7 +27,7 @@ Commits `5e07a9e`, `b3f96d1`, `5e618bd`, `b79101d`, `85c014d`, plus the handoff 
 
 * `make check` passes end to end: **485 backend**, **48 frontend**, build ok.
 * Coverage **91 %** (5 328 statements, 460 missed), floor 80 %.
-* `make demo-session` → `run.4a11935566f6`: net −1.12284, 10 trades, coverage 0.185185.
+* `make demo-session` → `run.e2b88cd4deb7`: net −1.12284, 10 trades, coverage 0.185185.
 * Target study on the fixture: every model reports `insufficient_samples` (4/2/6 training
   trades) and keeps 1.5R. That is the correct answer for this sample size.
 * Screenshots captured in headless Chromium with 0 console errors.
@@ -89,7 +89,7 @@ python -m atos.cli session export run.2ecc0dab095d --output-dir ./exports --db-p
 ### Verified numbers
 
 * Backend: **438 tests pass**, coverage **91 %** (4 950 statements, 439 missed).
-* `make demo-session`: 4 536 bars → `run.4a11935566f6`, 10 trades,
+* `make demo-session`: 4 536 bars → `run.e2b88cd4deb7`, 10 trades,
   gross 3.87716 / costs 5.00 / **net −1.12284**, win rate 0.7, expectancy R 0.274591,
   coverage 0.185185 (London 7/27, NY 3/27).
 * `data import` → `session backtest` → `session export` on the same CSV:

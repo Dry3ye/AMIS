@@ -27,7 +27,7 @@ the text, not against memory of it.
 
 | Requirement | Source | Evidence in the code |
 |---|---|---|
-| Deterministic engine; replay never re-invokes a model | ADR-003, ADR-008 §5 | `run.4a11935566f6` reproduces byte-identically from a fresh clone; replay returns the stored run |
+| Deterministic engine; replay never re-invokes a model | ADR-003, ADR-008 §5 | `run.e2b88cd4deb7` reproduces byte-identically from a fresh clone; replay returns the stored run |
 | Append-only, typed, versioned events | ADR-006 | `backend/atos/events/`; no mutation paths |
 | SQLite, numbered forward migrations, WAL, FKs, `schema_version` | ADR-007 | `atos/db/connection.py`, `atos/db/migrate.py`, migrations 001–005 |
 | No broker credentials in domain/kernel; MT5 read-only | ADR-008 §2, brief | `execution/mt5.py` rejects submissions; enforced in `test_mt5_demo_*` |

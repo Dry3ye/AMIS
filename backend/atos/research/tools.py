@@ -273,7 +273,7 @@ def build_registry(
                 "coverage, broken down by model and session."
             ),
             parameters=_object(
-                {"run_id": {"type": "string", "description": "Run id, e.g. run.4a11935566f6"}},
+                {"run_id": {"type": "string", "description": "Run id, e.g. run.e2b88cd4deb7"}},
                 ["run_id"],
             ),
             handler=get_run_report,

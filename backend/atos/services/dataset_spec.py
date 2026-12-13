@@ -44,6 +44,10 @@ class DatasetSpec:
     source_checksum: str
     source_name: str
     spec_version: int = DATASET_SPEC_VERSION
+    # Provenance origin, mirrored from domain/provenance.py so a dataset's row
+    # states its own trust level. '' (empty) means "not yet classified" for
+    # legacy rows written before the field existed; every new import sets it.
+    origin: str = ""
 
     def __post_init__(self) -> None:
         # The id is assigned at commit time; a preview resolves the rest of the
@@ -55,6 +59,10 @@ class DatasetSpec:
         if self.timestamp_convention not in TIMESTAMP_CONVENTIONS:
             raise ValidationError(
                 f"timestamp_convention must be one of {sorted(TIMESTAMP_CONVENTIONS)}"
+            )
+        if self.origin and self.origin not in ("synthetic", "imported", "verified"):
+            raise ValidationError(
+                f"origin must be synthetic, imported or verified (got '{self.origin}')"
             )
         if self.quote_currency != SUPPORTED_QUOTE_CURRENCY:
             raise ValidationError(
@@ -83,6 +91,7 @@ def build_spec(
     timezone: str = "UTC",
     timestamp_convention: str = "naive_utc",
     minimum_quantity: float | None = None,
+    origin: str = "imported",
 ) -> DatasetSpec:
     """Build a spec from the canonical research instrument catalogue."""
     spec = research_instrument(instrument_id)
@@ -100,6 +109,7 @@ def build_spec(
         price_basis=price_basis,
         timezone=timezone,
         timestamp_convention=timestamp_convention,
+        origin=origin,
         timeframe=timeframe,
         source=source,
         source_checksum=source_checksum,

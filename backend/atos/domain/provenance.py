@@ -42,10 +42,10 @@ class VerificationEvidence:
     """
 
     reference_source: str
-    reference_url: str | None
     compared_bars: int
     tolerance_price: float
     max_abs_difference: float
+    reference_url: str | None = None
     checked_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     checked_by: str = ""
     notes: str = ""
