@@ -46,10 +46,12 @@ from atos.research.session_sim import (
 from atos.strat.session import STRATEGY_ID, SessionConfig, SessionStrategy
 from atos.strat.session.rules import SESSION_MODELS
 from atos.strat.session.strategy import validate_session_bar_spacing
+from atos.strat.session.studio import Rule, StudioStrategy
 
 logger = logging.getLogger(__name__)
 
 REPORT_STATUSES = ("completed", "incomplete", "failed")
+
 
 # Sentinel: the run row already exists, so the request is a replay.
 _EXISTING = object()
@@ -72,9 +74,15 @@ class SessionRunRequest:
     # Cut between training and holdout. When set, target selection may only look
     # at trades that both enter and exit before it.
     training_end: datetime | None = None
+    rule: Rule | None = None
 
     def __post_init__(self) -> None:
-        if self.model not in (*SESSION_MODELS, "auto"):
+        if self.rule is not None:
+            if self.model != self.rule.key or self.config != SessionConfig(
+                instrument_id=self.instrument_id, target_r=self.rule.target_r, stop_max_atr=2.51
+            ):
+                raise ValidationError("Inconsistent Studio specification")
+        elif self.model not in (*SESSION_MODELS, "auto"):
             raise ValidationError(f"model must be one of {(*SESSION_MODELS, 'auto')}")
         if not self.use_fixture and not self.dataset_id:
             raise ValidationError("an imported dataset_id is required (or use_fixture=True)")
@@ -121,7 +129,7 @@ class SessionRunService:
         config = request.config or SessionConfig(instrument_id=request.instrument_id)
         if config.instrument_id != request.instrument_id:
             raise ValidationError("config.instrument_id must match the run instrument")
-        if request.model != "auto" and request.model not in config.models:
+        if not request.rule and request.model != "auto" and request.model not in config.models:
             raise ValidationError(
                 f"model '{request.model}' is not enabled by the run configuration"
             )
@@ -353,7 +361,16 @@ class SessionRunService:
         start = request.start or first
         end = request.end or last + timedelta(seconds=parse_timeframe(config.timeframe))
         return {
-            "strategy": STRATEGY_ID,
+            "strategy": "strat.studio.m5" if request.rule else STRATEGY_ID,
+            **(
+                {
+                    "rule": request.rule.model_dump(),
+                    "hypothesis": request.rule.hypothesis(),
+                    "kill": "Reject nonpositive net expectancy. Below 30 trades is inconclusive.",
+                }
+                if request.rule
+                else {}
+            ),
             "strategy_version": "1.0.0",
             "instrument_id": request.instrument_id,
             "model": request.model,
@@ -431,7 +448,7 @@ class SessionRunService:
                 raise NotFoundError(f"Dataset not found: {dataset_id}")
         RunRepository(self.db_path).start(
             "backtest",
-            STRATEGY_ID,
+            manifest["strategy"],
             dataset_id=dataset_id,
             run_id=run_id,
             metadata={"model": request.model, "instrument_id": config.instrument_id},
@@ -469,9 +486,13 @@ class SessionRunService:
         validate_session_bar_spacing(session_bars, config.timeframe)
 
         cfg = config
-        if request.model != "auto":
+        if not request.rule and request.model != "auto":
             cfg = SessionConfig(**{**config.to_dict(), "models": (request.model,), "auto": False})
-        strategy = SessionStrategy(cfg, sessions)
+        strategy = (
+            StudioStrategy(cfg, sessions, request.rule)
+            if request.rule
+            else SessionStrategy(cfg, sessions)
+        )
         simulator = SessionSimulator(
             economics=economics,
             costs=costs,

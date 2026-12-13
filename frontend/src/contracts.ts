@@ -351,6 +351,30 @@ export const API_ENDPOINTS: EndpointContract[] = [
     request: null,
     response: null,
   },
+  {
+    path: "/api/v1/studio/rules",
+    method: "GET",
+    operationId: "library_api_v1_studio_rules_get",
+    successStatus: "200",
+    request: null,
+    response: null,
+  },
+  {
+    path: "/api/v1/studio/rules",
+    method: "POST",
+    operationId: "register_api_v1_studio_rules_post",
+    successStatus: "200",
+    request: "Registration",
+    response: null,
+  },
+  {
+    path: "/api/v1/studio/trial",
+    method: "POST",
+    operationId: "trial_api_v1_studio_trial_post",
+    successStatus: "200",
+    request: "Trial",
+    response: null,
+  },
 ];
 
 export const API_COMPONENTS: ComponentContract[] = [
@@ -517,10 +541,22 @@ export const API_COMPONENTS: ComponentContract[] = [
     properties: {"cloud_consent": "boolean", "dataset_id": "null|string", "fee_per_fill_usd": "number", "model": "string", "prompt": "string", "provider": "string", "slippage_price": "number", "spread_price": "number", "target_r": "string"} as Record<string, string>,
   },
   {
+    name: "Registration",
+    kind: "object",
+    required: ["label", "rule"],
+    properties: {"generation": "integer|null", "label": "string", "rule": "ref:Rule"} as Record<string, string>,
+  },
+  {
     name: "ReportBody",
     kind: "object",
     required: ["coverage", "expectancy_r", "expectancy_usd", "gross_pnl", "is_fixture", "max_closed_drawdown", "max_intrabar_drawdown", "model", "net_pnl", "profit_factor", "run_id", "trade_count", "win_rate"],
     properties: {"coverage": "null|number", "expectancy_r": "null|number", "expectancy_usd": "null|number", "gross_pnl": "number", "is_fixture": "boolean", "max_closed_drawdown": "null|number", "max_intrabar_drawdown": "null|number", "model": "string", "net_pnl": "number", "profit_factor": "null|number", "run_id": "string", "trade_count": "integer", "win_rate": "null|number"} as Record<string, string>,
+  },
+  {
+    name: "Rule",
+    kind: "object",
+    required: [],
+    properties: {"direction": "string", "location": "string", "lookback": "integer", "session": "string", "stop_atr": "number", "target_r": "number", "threshold": "number", "trigger": "string", "version": "string"} as Record<string, string>,
   },
   {
     name: "RunListItem",
@@ -605,6 +641,12 @@ export const API_COMPONENTS: ComponentContract[] = [
     kind: "object",
     required: ["entry_price", "entry_time", "exit_price", "exit_reason", "exit_time", "fees", "gross_pnl", "holding_bars", "instrument_id", "model", "multiplier", "net_pnl", "planned_risk", "quantity", "realised_risk", "session_date", "session_name", "side", "signal_time", "slippage_cost", "spread_cost", "stop_price", "trade_index"],
     properties: {"entry_price": "number", "entry_time": "string", "exit_price": "number", "exit_reason": "string", "exit_time": "string", "fees": "number", "flags": "array<string>", "gross_pnl": "number", "holding_bars": "integer", "instrument_id": "string", "model": "string", "multiplier": "number", "net_pnl": "number", "net_r": "null|number", "planned_risk": "number", "quantity": "number", "realised_risk": "number", "session_date": "string", "session_name": "string", "side": "string", "signal_time": "string", "slippage_cost": "number", "spread_cost": "number", "stop_price": "number", "target_price": "null|number", "trade_index": "integer"} as Record<string, string>,
+  },
+  {
+    name: "Trial",
+    kind: "object",
+    required: ["rule_id"],
+    properties: {"dataset_id": "null|string", "fee_per_fill_usd": "number", "rule_id": "string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
   },
   {
     name: "ValidationError",

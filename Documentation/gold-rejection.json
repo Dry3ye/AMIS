@@ -1,0 +1,11 @@
+{
+  "version": "v1",
+  "trigger": "rejection",
+  "direction": "both",
+  "session": "both",
+  "location": "value",
+  "lookback": 12,
+  "threshold": 0.25,
+  "stop_atr": 1.5,
+  "target_r": 1.5
+}

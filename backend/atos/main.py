@@ -23,6 +23,7 @@ from atos.api.request_context import AtosApplication
 from atos.api.research_routes import router as research_router
 from atos.api.routes import health as canonical_health
 from atos.api.schemas import HealthResponse
+from atos.api.studio import router as studio_router
 from atos.db.migrate import migrate
 from atos.observability import configure_logging
 
@@ -62,6 +63,7 @@ app.include_router(mt5_demo_router)
 app.include_router(research_router)
 app.include_router(campaign_router)
 app.include_router(intelligence_router)
+app.include_router(studio_router)
 
 
 @app.get("/api/health", response_model=HealthResponse, include_in_schema=False, deprecated=True)

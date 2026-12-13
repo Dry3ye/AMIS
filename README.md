@@ -3,6 +3,8 @@
 A local-first trading research platform with an event-sourced kernel, historical-data import,
 and a hypothesis-first research protocol. The autonomous bot is planned but not implemented yet.
 
+[Strategy Studio](Documentation/M7-Studio.md) lets you define M5 strategies and generate alternatives.
+
 See [Intelligence setup and validation](Documentation/M6-Intelligence.md) to compare session strategies offline or with a model.
 
 > **Status: Phase 1 foundation — paper-only, not a live trading system.**
