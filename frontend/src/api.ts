@@ -1,4 +1,14 @@
-import type { Health, Mt5DemoSnapshot } from "./types";
+import type {
+  DatasetSpec,
+  DatasetSummary,
+  Health,
+  ImportResult,
+  Mt5DemoSnapshot,
+  SessionModel,
+  SessionRunDetail,
+  SessionRunResponse,
+  ValidationReport,
+} from "./types";
 
 export const API_BASE = "/api/v1";
 
@@ -85,4 +95,80 @@ export async function requestMt5Demo(signal: AbortSignal): Promise<Mt5DemoSnapsh
     }
   }
   return data as unknown as Mt5DemoSnapshot;
+}
+
+/* ------------------------------------------------------------------ */
+/* Session research                                                    */
+/* ------------------------------------------------------------------ */
+
+export interface RunInput {
+  instrument_id: "XAUUSD" | "US30" | "US100";
+  dataset_id: string | null;
+  use_fixture: boolean;
+  model: "auto" | SessionModel;
+  models: SessionModel[];
+  auto: boolean;
+  costs: { spread_price: number; slippage_price: number; fee_per_fill_usd: number };
+  sizing: { mode: "fixed_units" | "fixed_risk"; units: number; risk_usd: number };
+  execution: { mode: "next_open" | "signal_close"; target_anchor: "entry" | "signal_close" };
+  target_r: number;
+}
+
+export function createRun(input: RunInput, signal?: AbortSignal): Promise<SessionRunResponse> {
+  return requestJson<SessionRunResponse>("/research/runs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+export function listResearchDatasets(signal?: AbortSignal): Promise<DatasetSummary[]> {
+  return requestJson<DatasetSummary[]>("/research/datasets", { signal });
+}
+
+export interface ImportInput {
+  dataset_id: string;
+  filename: string;
+  instrument_id: string;
+  timeframe: string;
+  acknowledge_naive_utc: boolean;
+  content: string;
+}
+
+export function previewDataset(input: Omit<ImportInput, "dataset_id">, signal?: AbortSignal) {
+  return requestJson<{
+    filename: string;
+    checksum: string;
+    rows: number;
+    timeframe: string;
+    instrument_id: string;
+    first_ts: string;
+    last_ts: string;
+    validation: ValidationReport;
+    spec: DatasetSpec;
+  }>("/research/datasets/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+export function importDataset(input: ImportInput, signal?: AbortSignal): Promise<ImportResult> {
+  return requestJson<ImportResult>("/research/datasets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+export function getSessionRun(runId: string, signal?: AbortSignal): Promise<SessionRunDetail> {
+  return requestJson<SessionRunDetail>(`/research/runs/${encodeURIComponent(runId)}`, { signal });
+}
+
+export function researchExportUrl(runId: string, kind: "export" | "csv"): string {
+  const path = `/research/runs/${encodeURIComponent(runId)}/${kind === "csv" ? "trades?format=csv" : "export"}`;
+  return `${API_BASE}${path}`;
 }
