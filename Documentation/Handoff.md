@@ -54,6 +54,9 @@ python -m atos.cli session export run.2ecc0dab095d --output-dir ./exports --db-p
 # 4. target study (training window only)
 python -m atos.cli session select-targets --dataset-id ds.xau.5m \
     --training-end 2026-01-20T00:00:00+00:00 --spread 0.30 --slippage 0.05 --fee 0.05
+
+# 5. session calendar in exchange-local and Johannesburg time
+curl -s 'http://127.0.0.1:8000/api/v1/research/sessions?reference=2026-01-05'
 ```
 
 ---
@@ -111,6 +114,7 @@ rather than duplicating it.
 | `85c014d` | Web: target study panel |
 | `6947e0a` | Handoff evidence pack and dev log |
 | `52491a1` | Demo manifest names its own run |
+| `faa535c` | Session calendar endpoint and Johannesburg display |
 
 59 files, ~11.8k insertions across the branch.
 
