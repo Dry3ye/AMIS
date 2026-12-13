@@ -453,3 +453,14 @@ a.table-id:hover { color: #78f0c8 !important; }
   .session-layout { grid-template-columns: minmax(0, 1fr); }
   .target-study .field-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Session calendar chips shown under the instrument picker. */
+.session-calendar { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.calendar-chip {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px;
+  border: 1px solid #263d34; border-radius: 5px; background: #0c1815;
+  font: 10px/1.45 "Inter Variable", sans-serif; letter-spacing: 0; text-transform: none;
+}
+.calendar-chip strong { color: #cfe4d8; font-size: 10.5px; font-weight: 600; }
+.calendar-chip span { color: #7d968a; font-variant-numeric: tabular-nums; }
+.calendar-note { color: #63776f; font: 9px var(--mono); letter-spacing: .04em; text-transform: none; }

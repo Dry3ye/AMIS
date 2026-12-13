@@ -31,6 +31,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -39,6 +40,7 @@ from atos.api.deps import DbPathDep
 from atos.db.connection import managed_connection
 from atos.db.migrate import migrate
 from atos.db.spec_repository import ResearchRunRepository
+from atos.domain.sessions import display_timezone
 from atos.errors import NotFoundError, ValidationError
 from atos.research.execution_costs import ResearchCosts
 from atos.research.export import export_run
@@ -283,6 +285,66 @@ def create_run(request: SessionRunInput, db_path: DbPathDep) -> SessionRunRespon
         report=result.report,
         manifest=result.manifest,
     )
+
+
+class SessionWindowInfo(BaseModel):
+    """A trading session in exchange-local time and in the operator's display zone."""
+
+    name: str
+    timezone: str
+    start_local: str
+    end_local: str
+    duration_minutes: int
+    display_timezone: str
+    display_example: str
+    note: str
+
+
+@router.get("/sessions", response_model=list[SessionWindowInfo], tags=["research"])
+def list_sessions(
+    reference: str | None = Query(None, description="UTC date, e.g. 2026-01-05"),
+) -> list[SessionWindowInfo]:
+    """Session windows for one reference day, in exchange-local and display time.
+
+    The brief asks for 08:00–16:30 London and 09:30–16:00 New York weekdays with
+    Africa/Johannesburg shown in the UI. Offsets move with DST, so the answer is
+    computed for a specific date rather than hardcoded.
+    """
+    from datetime import date as date_type
+
+    from atos.domain.sessions import DEFAULT_SESSIONS, display_timezone
+
+    try:
+        day = date_type.fromisoformat(reference) if reference else date_type(2026, 1, 5)
+    except ValueError as exc:
+        raise ValidationError(f"reference must be an ISO date, got '{reference}'") from exc
+    if day.weekday() > 4:
+        raise ValidationError("sessions run on weekdays; pick a Monday–Friday date")
+
+    display = display_timezone()
+    rows: list[SessionWindowInfo] = []
+    for window in DEFAULT_SESSIONS:
+        open_utc, close_utc = window.bounds(day)
+        rows.append(
+            SessionWindowInfo(
+                name=window.name,
+                timezone=window.timezone,
+                start_local=window.start.strftime("%H:%M"),
+                end_local=window.end.strftime("%H:%M"),
+                duration_minutes=int((close_utc - open_utc).total_seconds() // 60),
+                display_timezone=display,
+                display_example=(
+                    f"{open_utc.astimezone(_display_zone()).strftime('%H:%M')}–"
+                    f"{close_utc.astimezone(_display_zone()).strftime('%H:%M')}"
+                ),
+                note="Exchange-local wall clock; UTC bounds follow DST.",
+            )
+        )
+    return rows
+
+
+def _display_zone() -> ZoneInfo:
+    return ZoneInfo(display_timezone())
 
 
 class TargetSelectionInput(BaseModel):

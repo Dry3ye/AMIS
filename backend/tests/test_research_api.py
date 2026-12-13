@@ -326,3 +326,48 @@ def test_target_selection_does_not_create_a_run(client) -> None:
     _import(client)
     client.post(f"{API}/target-selection", json={"dataset_id": "ds.api"})
     assert client.get(f"{API}/runs").json() == []
+
+
+# --------------------------------------------------------------------------- #
+# Session calendar
+# --------------------------------------------------------------------------- #
+
+
+def test_sessions_are_reported_in_exchange_and_display_time(client) -> None:
+    response = client.get(f"{API}/sessions?reference=2026-01-05")
+    assert response.status_code == 200, response.text
+    rows = {row["name"]: row for row in response.json()}
+    assert rows["London"]["start_local"] == "08:00"
+    assert rows["London"]["end_local"] == "16:30"
+    assert rows["London"]["duration_minutes"] == 510
+    assert rows["NewYork"]["start_local"] == "09:30"
+    assert rows["NewYork"]["end_local"] == "16:00"
+    assert rows["NewYork"]["duration_minutes"] == 390
+    assert rows["London"]["display_timezone"] == "Africa/Johannesburg"
+
+
+def test_session_offsets_follow_daylight_saving(client) -> None:
+    """Never hardcode a UTC offset: London is +2h from SAST in winter, +1h in summer."""
+    winter = {r["name"]: r for r in client.get(f"{API}/sessions?reference=2026-01-05").json()}
+    summer = {r["name"]: r for r in client.get(f"{API}/sessions?reference=2026-07-06").json()}
+    assert winter["London"]["display_example"] == "10:00–18:30"
+    assert summer["London"]["display_example"] == "09:00–17:30"
+    # New York sits 7h behind SAST in January and 6h in July.
+    assert winter["NewYork"]["display_example"] == "16:30–23:00"
+    assert summer["NewYork"]["display_example"] == "15:30–22:00"
+
+
+def test_sessions_reject_a_weekend_reference(client) -> None:
+    assert client.get(f"{API}/sessions?reference=2026-01-03").status_code == 422
+
+
+def test_sessions_reject_a_malformed_reference(client) -> None:
+    assert client.get(f"{API}/sessions?reference=not-a-date").status_code == 422
+
+
+def test_session_durations_do_not_change_with_dst(client) -> None:
+    """A session is a wall-clock window; its length is constant even when the offset moves."""
+    for day in ("2026-01-05", "2026-07-06"):
+        rows = {r["name"]: r for r in client.get(f"{API}/sessions?reference={day}").json()}
+        assert rows["London"]["duration_minutes"] == 510
+        assert rows["NewYork"]["duration_minutes"] == 390

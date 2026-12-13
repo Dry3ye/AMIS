@@ -94,9 +94,23 @@ function mockLab({ datasets = [{ dataset_id: "ds.api", symbol: "XAUUSD", timefra
       }, 201));
     }
     if (url === "/api/v1/research/runs/run.demo") return Promise.resolve(response(detail));
+    if (String(url).startsWith("/api/v1/research/sessions")) return Promise.resolve(response(sessionCalendar));
     throw new Error(`Unexpected request ${url}`);
   });
 }
+
+const sessionCalendar = [
+  {
+    name: "London", timezone: "Europe/London", start_local: "08:00", end_local: "16:30",
+    duration_minutes: 510, display_timezone: "Africa/Johannesburg",
+    display_example: "10:00–18:30", note: "",
+  },
+  {
+    name: "NewYork", timezone: "America/New_York", start_local: "09:30", end_local: "16:00",
+    duration_minutes: 390, display_timezone: "Africa/Johannesburg",
+    display_example: "16:30–23:00", note: "",
+  },
+];
 
 describe("session lab", () => {
   it("shows the experiment form and why targets are entry-anchored", async () => {
@@ -129,7 +143,8 @@ describe("session lab", () => {
     expect(screen.getByText("70.0%")).not.toBeNull();
     expect(screen.getByText("18.5%")).not.toBeNull();
     expect(screen.getByText("Opening break")).not.toBeNull();
-    expect(screen.getByText("London")).not.toBeNull();
+    // "London" now appears both in the calendar chips and the session table.
+    expect(screen.getAllByText("London").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("TRADE LEDGER · 1 TRADES")).not.toBeNull();
 
     const call = fetchMock.mock.calls.find(([url]) => url === "/api/v1/research/runs");
@@ -161,6 +176,7 @@ describe("session lab", () => {
   it("surfaces a backend error instead of inventing a result", async () => {
     fetchMock.mockImplementation((url: string) => {
       if (url === "/api/v1/research/datasets") return Promise.resolve(response([]));
+      if (String(url).startsWith("/api/v1/research/sessions")) return Promise.resolve(response([]));
       if (url === "/api/v1/research/runs") {
         return Promise.resolve(response({ detail: "dataset_id is required unless use_fixture is true" }, 422));
       }
@@ -218,6 +234,7 @@ describe("target study", () => {
           first_ts: null, last_ts: null, checksum: null,
         }]));
       }
+      if (String(url).startsWith("/api/v1/research/sessions")) return Promise.resolve(response([]));
       if (url === "/api/v1/research/target-selection") return Promise.resolve(response(study));
       throw new Error(`Unexpected request ${url}`);
     });
@@ -239,6 +256,7 @@ describe("target study", () => {
           first_ts: null, last_ts: null, checksum: null,
         }]));
       }
+      if (String(url).startsWith("/api/v1/research/sessions")) return Promise.resolve(response([]));
       if (url === "/api/v1/research/target-selection") return Promise.resolve(response(study));
       throw new Error(`Unexpected request ${url} ${options?.method ?? ""}`);
     });
@@ -250,5 +268,46 @@ describe("target study", () => {
     const call = fetchMock.mock.calls.find(([url]) => url === "/api/v1/research/target-selection");
     const body = JSON.parse(String(call?.[1]?.body));
     expect(body.training_end).toMatch(/\+00:00$/);
+  });
+});
+
+describe("session calendar", () => {
+  it("shows exchange-local windows next to Johannesburg time", async () => {
+    mockLab();
+    render(<App />);
+    // Rendered as "08:00–16:30 local · 10:00–18:30 Johannesburg"; JSX splits it
+    // across text nodes, so assert on the container's text.
+    await waitFor(() => expect(document.querySelector(".session-calendar")).not.toBeNull());
+    const text = document.querySelector(".session-calendar")?.textContent ?? "";
+    expect(text).toContain("08:00–16:30");
+    expect(text).toContain("10:00–18:30");
+    expect(text).toContain("16:30–23:00");
+    expect(text).toContain("moves with DST");
+  });
+
+  it("still runs when the calendar endpoint fails", async () => {
+    fetchMock.mockImplementation((url: string, options?: RequestInit) => {
+      if (url === "/api/v1/research/datasets") {
+        return Promise.resolve(response([{
+          dataset_id: "ds.api", symbol: "XAUUSD", timeframe: "5m", source: "csv", rows: 4536,
+          first_ts: null, last_ts: null, checksum: null,
+        }]));
+      }
+      if (String(url).startsWith("/api/v1/research/sessions")) {
+        return Promise.resolve(response({ detail: "unavailable" }, 503));
+      }
+      if (url === "/api/v1/research/runs" && options?.method === "POST") {
+        return Promise.resolve(response({
+          run_id: "run.demo", status: "completed", bars: 4536, trades: 10,
+          report, manifest: detail.manifest.manifest,
+        }, 201));
+      }
+      if (url === "/api/v1/research/runs/run.demo") return Promise.resolve(response(detail));
+      throw new Error(`Unexpected request ${url}`);
+    });
+    render(<App />);
+    await screen.findByRole("option", { name: /ds\.api/ });
+    fireEvent.click(screen.getByRole("button", { name: /Run experiment/ }));
+    expect(await screen.findByText(/persisted\. Results below\./)).not.toBeNull();
   });
 });

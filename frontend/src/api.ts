@@ -173,6 +173,25 @@ export function researchExportUrl(runId: string, kind: "export" | "csv"): string
   return `${API_BASE}${path}`;
 }
 
+export interface SessionWindowInfo {
+  name: string;
+  timezone: string;
+  start_local: string;
+  end_local: string;
+  duration_minutes: number;
+  display_timezone: string;
+  display_example: string;
+  note: string;
+}
+
+/** Session windows in exchange-local and operator display time. */
+export function listSessionWindows(
+  reference: string,
+  signal?: AbortSignal,
+): Promise<SessionWindowInfo[]> {
+  return requestJson(`/research/sessions?reference=${encodeURIComponent(reference)}`, { signal });
+}
+
 export interface TargetSelectionRow {
   model: string;
   target_r: number;

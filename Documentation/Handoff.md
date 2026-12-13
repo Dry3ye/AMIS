@@ -109,6 +109,8 @@ rather than duplicating it.
 | `5e618bd` | Target selection on training bars (1R/1.5R/2R/2.5R) |
 | `b79101d` | Persistence fix: one transaction for ledger + report |
 | `85c014d` | Web: target study panel |
+| `6947e0a` | Handoff evidence pack and dev log |
+| `52491a1` | Demo manifest names its own run |
 
 59 files, ~11.8k insertions across the branch.
 
@@ -153,8 +155,8 @@ It is additive; no existing table is altered or dropped.
 ## 5. Test and quality evidence
 
 ```
-backend:   485 passed in 62.69s     coverage 91% (5328 statements, 460 missed)
-frontend:  48 passed
+backend:   490 passed             coverage 91% (floor 80%)
+frontend:  50 passed
 ruff:      clean (126 files)
 mypy:      clean (86 files)
 ```
@@ -229,9 +231,12 @@ identical at the time of the change.
    written specification. Byte-level parity with the original Pine has not been tested;
    the brief asks for price/indicator differences to be documented before claiming parity,
    and they have not been.
-5. **`Africa/Johannesburg` display** is in the session calendar module and available via
-   `SessionWindow`, but the current UI shows UTC. The brief asks for local time in the
-   UI; that is incomplete.
+5. **Johannesburg display covers session windows only.** The session lab shows each
+   window in exchange-local time plus Africa/Johannesburg time for a reference day
+   (`GET /research/sessions?reference=`), verified for winter and summer
+   (`10:00–18:30` vs `09:00–17:30` for London). Individual bar timestamps, trade times
+   and the run manifest still render in UTC. The brief asks for local time more
+   broadly; that part is incomplete.
 6. **US30 and US100 economics are modelled, not broker-confirmed.** They are declared as
    *cash* index CFDs with a 1.0 multiplier, tick 1.0 and 0.25 respectively, step 0.01
    (`domain/research_instruments.py`), which is a stated choice rather than a ticker

@@ -4,9 +4,10 @@ import {
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  createRun, getSessionRun, listResearchDatasets, researchExportUrl, selectTargets,
+  createRun, getSessionRun, listResearchDatasets, listSessionWindows, researchExportUrl,
+  selectTargets,
 } from "../api";
-import type { TargetSelectionRow } from "../api";
+import type { SessionWindowInfo, TargetSelectionRow } from "../api";
 import { humanize, number, percent, signed } from "../format";
 import type {
   DatasetSummary, SessionModel, SessionReport, SessionRunDetail, TradeRow,
@@ -67,6 +68,7 @@ export function SessionLab() {
   const [targetsError, setTargetsError] = useState("");
   const [targetsBusy, setTargetsBusy] = useState(false);
   const [trainingEnd, setTrainingEnd] = useState("2026-01-20T00:00");
+  const [windows, setWindows] = useState<SessionWindowInfo[] | null>(null);
   const runController = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -81,6 +83,14 @@ export function SessionLab() {
       .catch((error: Error) => {
         if (!controller.signal.aborted) setDatasetError(error.message);
       });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listSessionWindows("2026-01-05", controller.signal)
+      .then((rows) => { if (!controller.signal.aborted) setWindows(rows); })
+      .catch(() => { /* the calendar is informational; a failure must not block runs */ });
     return () => controller.abort();
   }, []);
 
@@ -224,6 +234,22 @@ export function SessionLab() {
                   ))}
                 </select>
                 <small>Each instrument is a separate market. One instrument per run.</small>
+                {windows && (
+                  <span className="session-calendar">
+                    {windows.map((window) => (
+                      <span key={window.name} className="calendar-chip">
+                        <strong>{humanize(window.name)}</strong>
+                        <span>
+                          {window.start_local}–{window.end_local} local ·{" "}
+                          {window.display_example} {window.display_timezone.split("/")[1]}
+                        </span>
+                      </span>
+                    ))}
+                    <span className="calendar-note">
+                      Johannesburg time for 5 Jan 2026; moves with DST.
+                    </span>
+                  </span>
+                )}
               </label>
 
               <label className="field checkbox-field">
