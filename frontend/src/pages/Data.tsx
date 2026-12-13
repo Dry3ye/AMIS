@@ -168,7 +168,7 @@ export function Data() {
   }
 
   const validation: ValidationReport | null = preview?.validation ?? null;
-  const canImport = Boolean(candidate && datasetId && validation?.valid);
+  const canImport = Boolean(candidate && datasetId.trim() && (validation?.status === "valid" || validation?.status === "warning") && validation.errors.length === 0);
 
   return (
     <>
@@ -278,8 +278,8 @@ export function Data() {
               )}
               {validation.warnings.length > 0 && (
                 <ul className="issue-list warn">
-                  {validation.warnings.map((warning) => (
-                    <li key={warning}><TriangleAlert size={14} aria-hidden="true" />{warning}</li>
+                  {validation.warnings.map((warning, index) => (
+                    <li key={index}><TriangleAlert size={14} aria-hidden="true" />{typeof warning === "string" ? warning : JSON.stringify(warning)}</li>
                   ))}
                 </ul>
               )}

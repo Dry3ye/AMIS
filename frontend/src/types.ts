@@ -119,13 +119,12 @@ export type SessionName = "London" | "NewYork";
 export type SessionModel = "opening_break" | "trend_pullback" | "sweep_reclaim";
 
 export interface ValidationReport {
-  status: "valid" | "invalid";
-  valid: boolean;
+  status: "valid" | "warning" | "invalid";
   rows: number;
   missing_bars: number;
   scheduled_closures: number;
-  errors: string[];
-  warnings: string[];
+  errors: unknown[];
+  warnings: unknown[];
   [key: string]: unknown;
 }
 

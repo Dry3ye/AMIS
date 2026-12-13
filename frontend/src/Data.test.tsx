@@ -21,7 +21,7 @@ function csv(rows = 4): string {
 }
 
 const validReport = {
-  status: "valid", valid: true, rows: 4, missing_bars: 0, scheduled_closures: 0,
+  status: "valid", rows: 4, missing_bars: 0, scheduled_closures: 0,
   errors: [], warnings: [],
 };
 
@@ -84,7 +84,7 @@ describe("market data import", () => {
     expect(screen.getByRole("button", { name: /Import dataset/ }).hasAttribute("disabled")).toBe(true);
   });
 
-  it("validates then imports, and refreshes the dataset list", async () => {
+  it("imports from a status-only validation response and refreshes the dataset list", async () => {
     mockData();
     render(<App />);
     await screen.findByRole("heading", { name: "Market data" });
