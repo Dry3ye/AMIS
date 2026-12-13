@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from atos import cli
 from atos.config import LoggingSettings, Settings
+from atos.db.migrate import migration_versions
 from pydantic import ValidationError
 
 
@@ -55,7 +56,7 @@ def test_cli_stdout_is_preserved_and_diagnostics_are_json(tmp_path: Path) -> Non
         env=_environment(ATOS_LOG_LEVEL="info"),
     )
     assert result.stdout.startswith("Schema migrated -> ")
-    assert "version 4" in result.stdout
+    assert f"version {max(migration_versions())}" in result.stdout
     event = json.loads(result.stderr)
     assert event["event"] == "cli.command_completed"
     assert event["level"] == "INFO"
@@ -104,7 +105,7 @@ def test_cli_log_level_filters_diagnostics_not_results(tmp_path: Path) -> None:
         cwd=tmp_path,
         env=_environment(ATOS_LOG_LEVEL="ERROR"),
     )
-    assert "version 4" in result.stdout
+    assert f"version {max(migration_versions())}" in result.stdout
     assert result.stderr == ""
 
 

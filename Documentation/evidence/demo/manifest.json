@@ -1,0 +1,132 @@
+{
+  "config": {
+    "atr_period": 14,
+    "atr_smoothing": "wilder",
+    "auto": true,
+    "cost_filter": false,
+    "default_target_r": 1.5,
+    "efficiency_lookback": 12,
+    "ema_fast": 20,
+    "ema_slow": 50,
+    "enforce_reservation": false,
+    "extreme_lookback": 12,
+    "instrument_id": "XAUUSD",
+    "min_training_trades": 30,
+    "models": [
+      "opening_break",
+      "trend_pullback",
+      "sweep_reclaim"
+    ],
+    "opening_break_body_atr": 0.65,
+    "opening_break_buffer_atr": 0.05,
+    "opening_break_max_span_atr": 2.5,
+    "opening_break_window": [
+      4,
+      15
+    ],
+    "range_lookback": 48,
+    "reservation_bars": 12,
+    "stop_buffer_atr": 0.15,
+    "stop_floor_atr": 0.7,
+    "stop_max_atr": 2.5,
+    "sweep_efficiency_max": 0.3,
+    "sweep_max_span_atr": 2.5,
+    "sweep_pierce_atr": 0.05,
+    "target_r": 1.5,
+    "timeframe": "5m",
+    "trend_body_atr": 0.25,
+    "trend_efficiency_min": 0.3,
+    "trend_ema_separation_atr": 0.25,
+    "trend_touch_tolerance_atr": 0.0,
+    "warmup_bars": 60
+  },
+  "costs": {
+    "fee_per_fill_usd": 0.05,
+    "slippage_bps": 0.0,
+    "slippage_price": 0.05,
+    "spread_price": 0.3
+  },
+  "dataset": {
+    "dataset_id": "ds.fixture.xauusd.5m",
+    "is_fixture": false,
+    "rows": 4536,
+    "source": "csv",
+    "source_checksum": "da19ad99ad1bd73d8600ca4393be1394c4f4cd035b3d5535d14d11fdc28d20d2",
+    "spec": {
+      "dataset_id": "ds.fixture.xauusd.5m",
+      "first_ts": "2026-01-05T07:00:00+00:00",
+      "instrument_id": "XAUUSD",
+      "last_ts": "2026-02-10T20:55:00+00:00",
+      "minimum_quantity": 0.01,
+      "multiplier": 1.0,
+      "price_basis": "mid",
+      "product_type": "metal_spot_cfd",
+      "provider_symbol": "XAUUSD",
+      "quantity_step": 0.01,
+      "quote_currency": "USD",
+      "rows": 4536,
+      "source": "csv",
+      "source_checksum": "da19ad99ad1bd73d8600ca4393be1394c4f4cd035b3d5535d14d11fdc28d20d2",
+      "source_name": "fixture_xauusd_5m.csv",
+      "spec_version": 1,
+      "tick_size": 0.01,
+      "timeframe": "5m",
+      "timestamp_convention": "naive_utc",
+      "timezone": "UTC",
+      "venue": "OTC"
+    }
+  },
+  "demo": {
+    "dataset_checksum": "da19ad99ad1bd73d8600ca4393be1394c4f4cd035b3d5535d14d11fdc28d20d2",
+    "fixture_source": "fixture",
+    "generated_at": "2026-12-13T16:31:44.091375+00:00",
+    "note": "Deterministic offline fixture. Proves determinism, model coverage, accounting and reporting only; it is not a profitability result."
+  },
+  "economics": {
+    "instrument_id": "XAUUSD",
+    "minimum_quantity": 0.01,
+    "multiplier": 1.0,
+    "price_basis": "mid",
+    "quantity_step": 0.01,
+    "tick_size": 0.01
+  },
+  "evaluation": {
+    "end": "2026-02-10T21:00:00+00:00",
+    "half_open": true,
+    "start": "2026-01-05T07:00:00+00:00",
+    "warmup_bars": 60
+  },
+  "execution": {
+    "ambiguous_exit": "stop_first",
+    "end_of_data": "close_last",
+    "max_signal_hold_bars": 1,
+    "mode": "next_open",
+    "time_exit_bars": null
+  },
+  "instrument_id": "XAUUSD",
+  "model": "auto",
+  "run_id": "run.4a11935566f6",
+  "sessions": [
+    {
+      "end": "16:30",
+      "name": "London",
+      "start": "08:00",
+      "timezone": "Europe/London"
+    },
+    {
+      "end": "16:00",
+      "name": "NewYork",
+      "start": "09:30",
+      "timezone": "America/New_York"
+    }
+  ],
+  "sizing": {
+    "max_exposure_units": 1000.0,
+    "mode": "fixed_units",
+    "risk_usd": 100.0,
+    "units": 1.0
+  },
+  "strategy": "strat.session.m5",
+  "strategy_version": "1.0.0",
+  "timeframe": "5m"
+}

@@ -1,0 +1,174 @@
+{
+  "created_at": "2026-12-13 16:31:44",
+  "report": {
+    "ambiguous_bars": 0,
+    "avg_loss": 1.62817,
+    "avg_win": 0.537381,
+    "by_model": {
+      "opening_break": {
+        "costs": 2.0,
+        "gross_pnl": 3.66543,
+        "net_pnl": 1.66543,
+        "trades": 4,
+        "wins": 4
+      },
+      "sweep_reclaim": {
+        "costs": 3.0,
+        "gross_pnl": 0.21173,
+        "net_pnl": -2.78827,
+        "trades": 6,
+        "wins": 3
+      }
+    },
+    "by_session": {
+      "London": {
+        "costs": 3.5,
+        "gross_pnl": 0.86106,
+        "net_pnl": -2.63894,
+        "trades": 7,
+        "wins": 4
+      },
+      "NewYork": {
+        "costs": 1.5,
+        "gross_pnl": 3.0161,
+        "net_pnl": 1.5161,
+        "trades": 3,
+        "wins": 3
+      }
+    },
+    "by_side": {
+      "long": {
+        "costs": 2.0,
+        "gross_pnl": 1.52473,
+        "net_pnl": -0.47527,
+        "trades": 4,
+        "wins": 3
+      },
+      "short": {
+        "costs": 3.0,
+        "gross_pnl": 2.35243,
+        "net_pnl": -0.64757,
+        "trades": 6,
+        "wins": 4
+      }
+    },
+    "cost_breakdown": {
+      "fees": 1.0,
+      "slippage": 1.0,
+      "spread": 3.0
+    },
+    "coverage": 0.185185,
+    "dataset_checksum": "da19ad99ad1bd73d8600ca4393be1394c4f4cd035b3d5535d14d11fdc28d20d2",
+    "dataset_id": "ds.fixture.xauusd.5m",
+    "entries": 10,
+    "equity_curve": [
+      {
+        "drawdown": 0.0,
+        "equity": 0.0,
+        "trade": 0
+      },
+      {
+        "drawdown": 0.0,
+        "equity": 0.42,
+        "trade": 1
+      },
+      {
+        "drawdown": 2.014,
+        "equity": -1.594,
+        "trade": 2
+      },
+      {
+        "drawdown": 1.60051,
+        "equity": -1.18051,
+        "trade": 3
+      },
+      {
+        "drawdown": 0.89682,
+        "equity": -0.47682,
+        "trade": 4
+      },
+      {
+        "drawdown": 0.4785,
+        "equity": -0.0585,
+        "trade": 5
+      },
+      {
+        "drawdown": 2.49082,
+        "equity": -2.07082,
+        "trade": 6
+      },
+      {
+        "drawdown": 3.34901,
+        "equity": -2.92901,
+        "trade": 7
+      },
+      {
+        "drawdown": 2.66002,
+        "equity": -2.24002,
+        "trade": 8
+      },
+      {
+        "drawdown": 2.2464,
+        "equity": -1.8264,
+        "trade": 9
+      },
+      {
+        "drawdown": 1.54284,
+        "equity": -1.12284,
+        "trade": 10
+      }
+    ],
+    "execution_mode": "next_open",
+    "expectancy_r": 0.274591,
+    "expectancy_usd": -0.112284,
+    "expiries": [],
+    "gross_loss": 4.88451,
+    "gross_pnl": 3.87716,
+    "gross_profit": 3.76167,
+    "instrument_id": "XAUUSD",
+    "is_fixture": false,
+    "longest_losing_streak": 2,
+    "max_closed_drawdown": 3.34901,
+    "max_intrabar_drawdown": 3.24082,
+    "model": "auto",
+    "net_pnl": -1.12284,
+    "open_position": null,
+    "profit_factor": 0.770122,
+    "quote_currency": "USD",
+    "rejections": [],
+    "rejects": 0,
+    "run_id": "run.4a11935566f6",
+    "sessions": {
+      "both_session_days": 1,
+      "by_name": {
+        "London": {
+          "coverage": 0.259259,
+          "eligible": 27,
+          "traded": 7
+        },
+        "NewYork": {
+          "coverage": 0.111111,
+          "eligible": 27,
+          "traded": 3
+        }
+      },
+      "eligible": 54,
+      "invalid": 0,
+      "signalled": 0,
+      "skipped": 44,
+      "traded": 10,
+      "unobserved": 0
+    },
+    "sharpe_trade": -0.10215,
+    "signals": 10,
+    "status": "completed",
+    "status_reason": null,
+    "suppressed_alternatives": [],
+    "timeouts": 0,
+    "total_costs": 5.0,
+    "trade_count": 10,
+    "win_rate": 0.7
+  },
+  "run_id": "run.4a11935566f6",
+  "status": "completed"
+}

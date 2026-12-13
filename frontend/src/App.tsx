@@ -8,6 +8,8 @@ import { Datasets } from "./pages/Datasets";
 import { Journal } from "./pages/Journal";
 import { Settings } from "./pages/Settings";
 import { Mt5Demo } from "./pages/Mt5Demo";
+import { SessionLab } from "./pages/SessionLab";
+import { Data } from "./pages/Data";
 import { NotFound } from "./pages/NotFound";
 import "./styles.css";
 
@@ -18,6 +20,8 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Overview />} />
           <Route path="/backtest" element={<Backtest />} />
+          <Route path="/session-lab" element={<SessionLab />} />
+          <Route path="/data" element={<Data />} />
           <Route path="/runs" element={<Runs />} />
           <Route path="/strategies" element={<Strategies />} />
           <Route path="/datasets" element={<Datasets />} />

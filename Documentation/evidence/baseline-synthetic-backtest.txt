@@ -1,0 +1,11 @@
+run_id=run.9a50f0c99eb4
+bars=390  fills=12
+trade_count=6
+total_pnl=101.45
+expectancy=16.908333
+win_rate=0.166667
+payoff_ratio=11.173178
+profit_factor=2.234636
+sharpe=0.207028
+max_drawdown=82.17
+turnover=600.0

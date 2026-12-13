@@ -68,6 +68,9 @@ addopts = "-q"
 [tool.mypy]
 python_version = "3.11"
 warn_unused_configs = true
+# Understand pydantic model constructors (defaults, nested models). Without it
+# mypy treats every BaseModel field as required.
+plugins = ["pydantic.mypy"]
 ignore_missing_imports = true
 # Ratchet: strict on the deterministic core, relaxed at the I/O edges.
 [[tool.mypy.overrides]]
