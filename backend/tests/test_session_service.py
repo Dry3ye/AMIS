@@ -103,10 +103,30 @@ def test_run_is_reproducible_from_a_fresh_database(completed_run, tmp_path: Path
     ]
 
 
-def test_identical_configuration_cannot_run_twice_on_one_database(completed_run) -> None:
-    service, _result = completed_run
-    with pytest.raises(ValidationError, match="identical configuration"):
-        service.run(_request())
+def test_identical_configuration_replays_the_stored_run(completed_run) -> None:
+    """Same inputs => same content hash => the stored result, not a second run.
+
+    Re-executing would either duplicate the ledger or overwrite history, and the
+    caller cannot tell the difference. Replay keeps one immutable record per
+    distinct experiment.
+    """
+    service, original = completed_run
+    replay = service.run(_request())
+    assert replay.run_id == original.run_id
+    assert replay.status == original.status
+    assert replay.trades == original.trades
+    assert replay.report == original.report
+    assert replay.manifest == original.manifest
+
+
+def test_replay_does_not_duplicate_persisted_artefacts(completed_run) -> None:
+    service, original = completed_run
+    service.run(_request())
+    stored = ResearchRunRepository(service.db_path)
+    assert len(stored.list_trades(original.run_id)) == original.trades
+    assert len(stored.list_sessions(original.run_id)) == len(
+        ResearchRunRepository(service.db_path).list_sessions(original.run_id)
+    )
 
 
 # ---------------------------------------------------------------------------

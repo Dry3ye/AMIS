@@ -8,6 +8,71 @@ Status legend: `done` = verified by a test or a command whose output is quoted;
 
 ---
 
+## 2026-12-13 — CLI delivery slice: one command from CSV to exported artefact
+
+Commit `2f3b13d`. This closes the "…persisted report → export via one command"
+requirement and turned up one execution defect that would have invalidated every
+target-R comparison.
+
+### Delivered
+
+| Area | State | Evidence |
+|---|---|---|
+| `data import` CLI (preview + commit) | done | hand-run on a 4 536-row CSV → 200-row demo and full fixture both import; JSON output |
+| `session backtest` CLI | done | `--use-fixture` and `--dataset-id` paths; both produce identical metrics for the same bars |
+| `session export RUN_ID` | done | 6 tests; CSV totals reconcile with report totals to 1e-9 |
+| `make demo-session` | done | 5 tests; isolated temp DB, prints every artefact path |
+| Export module (`research/export.py`) | done | 98 % coverage; reads back from SQLite so export cannot drift from storage |
+
+### Command sequence (copy-paste reproducible)
+
+```bash
+make demo-session                      # whole pipeline, temp DB, no setup
+
+# or the explicit path:
+python -m atos.cli data import --dataset-id ds.xau.5m --instrument-id XAUUSD \
+    --csv fixture_xauusd_5m.csv --acknowledge-naive-utc --db-path /tmp/atos.db
+python -m atos.cli session backtest --dataset-id ds.xau.5m \
+    --spread 0.30 --slippage 0.05 --fee 0.05 --db-path /tmp/atos.db
+python -m atos.cli session export run.2ecc0dab095d --output-dir ./exports --db-path /tmp/atos.db
+```
+
+### Verified numbers
+
+* Backend: **438 tests pass**, coverage **91 %** (4 950 statements, 439 missed).
+* `make demo-session`: 4 536 bars → `run.4a11935566f6`, 10 trades,
+  gross 3.87716 / costs 5.00 / **net −1.12284**, win rate 0.7, expectancy R 0.274591,
+  coverage 0.185185 (London 7/27, NY 3/27).
+* `data import` → `session backtest` → `session export` on the same CSV:
+  `run.2ecc0dab095d`, net −1.12284 — identical to the fixture path, because the
+  fixture is imported through the *same* service the API uses.
+* Export reconciliation: `sum(net_pnl_usd)` in `trades.csv` == report `net_pnl`;
+  `sum(spread+slippage+fees)` == report `total_costs`.
+
+### Defect found and fixed: targets were anchored to the wrong price
+
+The strategy computed the profit target from the **signal close**. Fills happen at
+the **next open**, so a gap between the two silently changed the R multiple. In the
+first demo export, a "1.5R" trade had entry 2400.43, stop 2399.95 (risk 0.48) and
+target 2400.65 — only **0.46R** away. Every win rate, expectancy and target-R
+comparison produced before this fix was measuring an unknown mixture of R levels.
+
+`ExecutionPolicy.target_anchor` now defaults to `entry`: the stop (a structural
+level) is untouched, and the target is re-expressed as the intended R multiple from
+the executed entry. `signal_close` is retained for explicit comparison. Verified
+across all 10 fixture trades: target distance is 1.491R–1.506R from entry, the
+residual being tick rounding (`round_to_tick` prefers the protective side).
+
+### Not verified
+
+* Export has not been exercised against a **real broker feed**. Everything above is
+  fixture-derived and is labelled as such in `manifest.json` (`demo.fixture_source`).
+* The demo's dataset checksum is computed over the serialised CSV bytes, so it
+  differs from the in-memory fixture checksum by construction — that is expected,
+  not a mismatch.
+
+---
+
 ## 2026-12-13 — M1–M3 core: trusted import, execution/accounting, session models
 
 ### Delivered

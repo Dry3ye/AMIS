@@ -31,7 +31,7 @@ from atos.db.spec_repository import ResearchRunRepository, SpecRepository
 from atos.domain.bar_validation import is_m5, parse_timeframe
 from atos.domain.research_instruments import research_instrument
 from atos.domain.sessions import SessionWindow, sessions_by_date
-from atos.errors import NotFoundError, ValidationError
+from atos.errors import NotFoundError, RunStateError, ValidationError
 from atos.research.execution_costs import ResearchCosts
 from atos.research.session_fixtures import FIXTURE_SOURCE, FixtureBar, mixed_fixture
 from atos.research.session_report import compute_report
@@ -50,6 +50,9 @@ from atos.strat.session.strategy import validate_session_bar_spacing
 logger = logging.getLogger(__name__)
 
 REPORT_STATUSES = ("completed", "incomplete", "failed")
+
+# Sentinel: the run row already exists, so the request is a replay.
+_EXISTING = object()
 
 
 @dataclass(frozen=True)
@@ -135,7 +138,12 @@ class SessionRunService:
         )
         runs = RunRepository(self.db_path)
         run_id = f"run.{_hash(manifest)[:12]}"
-        self._start_run(run_id, request, config, manifest, spec_info)
+        if self._start_run(run_id, request, config, manifest, spec_info) is _EXISTING:
+            # Same inputs, same content hash: this is a replay of a stored result,
+            # not a new experiment. Re-running would either duplicate data or
+            # silently overwrite history, so return the persisted run instead.
+            logger.info("session_run.replayed", extra={"run_id": run_id})
+            return self._replay(run_id)
         try:
             result = self._execute(
                 run_id=run_id,
@@ -155,8 +163,35 @@ class SessionRunService:
                 "session_run.failed", extra={"run_id": run_id, "error_type": type(exc).__name__}
             )
             raise
-        runs.finish(run_id, metadata={"trades": len(result.report.get("equity_curve", [])) - 1})
+        runs.finish(
+            run_id,
+            metadata={
+                "trades": result.trades,
+                # Persist the bar count: it is the denominator for coverage and
+                # the only way a replay can report bars without re-reading data.
+                "bars": result.bars,
+            },
+        )
         return result
+
+    def _replay(self, run_id: str) -> SessionRunResult:
+        """Rebuild a result object from the persisted run, without re-executing."""
+        repository = ResearchRunRepository(self.db_path)
+        stored = repository.get_report(run_id)
+        if stored is None:
+            raise RunStateError(f"run '{run_id}' has no persisted report")
+        report = stored["report"]
+        manifest_row = repository.get_manifest(run_id) or {}
+        run_row = RunRepository(self.db_path).get(run_id) or {}
+        metadata = run_row.get("metadata") or {}
+        return SessionRunResult(
+            run_id=run_id,
+            status=str(stored["status"]),
+            bars=int(report.get("bars", metadata.get("bars", 0))),
+            trades=int(report.get("trade_count", 0)),
+            manifest=manifest_row.get("manifest", {}),
+            report=report,
+        )
 
     # ---- data ------------------------------------------------------------
     def _load_bars(
@@ -188,9 +223,9 @@ class SessionRunService:
         store = SpecRepository(self.db_path)
         spec_row = store.get_spec(request.dataset_id)
         if spec_row is None:
-            raise ValidationError(
-                f"dataset '{request.dataset_id}' has no versioned spec; re-import it first"
-            )
+            # The dataset does not exist (or predates the spec table). Either way
+            # the caller must import it: that is "not found", not "bad request".
+            raise NotFoundError(f"Dataset not found: {request.dataset_id}")
         spec = spec_row["spec"]
         if spec.get("instrument_id") != config.instrument_id:
             raise ValidationError(
@@ -298,16 +333,14 @@ class SessionRunService:
         config: SessionConfig,
         manifest: dict[str, Any],
         spec: dict[str, Any],
-    ) -> None:
+    ) -> object:
+        """Persist the run row, or return ``_EXISTING`` when it is already stored."""
         with managed_connection(self.db_path) as conn:
             existing = conn.execute(
-                "SELECT dataset_id FROM runs WHERE run_id = ?", (run_id,)
+                "SELECT status FROM runs WHERE run_id = ?", (run_id,)
             ).fetchone()
         if existing is not None:
-            raise ValidationError(
-                f"an identical configuration was already run as {run_id}; change an input "
-                "or inspect that run"
-            )
+            return _EXISTING
         dataset_id = request.dataset_id
         if dataset_id is not None:
             with managed_connection(self.db_path) as conn:
@@ -324,6 +357,7 @@ class SessionRunService:
             metadata={"model": request.model, "instrument_id": config.instrument_id},
         )
         ResearchRunRepository(self.db_path).save_manifest(run_id, _hash(manifest), manifest)
+        return None
 
     # ---- execution -------------------------------------------------------
     def _execute(
