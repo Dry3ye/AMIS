@@ -291,3 +291,38 @@ def test_report_and_manifest_endpoints(client) -> None:
     assert report["run_id"] == created["run_id"]
     assert manifest["run_id"] == created["run_id"]
     assert manifest["config_hash"]
+
+
+# --------------------------------------------------------------------------- #
+# Target selection
+# --------------------------------------------------------------------------- #
+
+
+def test_target_selection_compares_all_multiples(client) -> None:
+    _import(client)
+    response = client.post(
+        f"{API}/target-selection",
+        json={"dataset_id": "ds.api", "training_end": "2026-01-20T00:00:00Z"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [row["model"] for row in body["models"]] == [
+        "opening_break",
+        "trend_pullback",
+        "sweep_reclaim",
+    ]
+    for row in body["models"]:
+        assert [c["target_r"] for c in row["candidates"]] == [1.0, 1.5, 2.0, 2.5]
+        assert row["selected"] is False
+        assert row["reason"] == "insufficient_samples"
+
+
+def test_target_selection_requires_a_source(client) -> None:
+    response = client.post(f"{API}/target-selection", json={"instrument_id": "XAUUSD"})
+    assert response.status_code == 422
+
+
+def test_target_selection_does_not_create_a_run(client) -> None:
+    _import(client)
+    client.post(f"{API}/target-selection", json={"dataset_id": "ds.api"})
+    assert client.get(f"{API}/runs").json() == []

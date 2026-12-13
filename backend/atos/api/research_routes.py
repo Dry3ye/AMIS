@@ -285,6 +285,46 @@ def create_run(request: SessionRunInput, db_path: DbPathDep) -> SessionRunRespon
     )
 
 
+class TargetSelectionInput(BaseModel):
+    """Everything needed to compare target multiples on a training window."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    instrument_id: str = Field("XAUUSD", pattern="^(XAUUSD|US30|US100)$")
+    dataset_id: str | None = None
+    use_fixture: bool = False
+    model: str = "auto"
+    costs: CostInput = Field(default_factory=CostInput)
+    training_end: datetime | None = None
+
+
+@router.post("/target-selection", tags=["research"])
+def select_targets_endpoint(request: TargetSelectionInput, db_path: DbPathDep) -> dict[str, Any]:
+    """Compare 1R/1.5R/2R/2.5R per model on training bars only.
+
+    Re-simulates each candidate rather than re-pricing stored trades, because a
+    wider target changes which exit happens. Nothing is persisted.
+    """
+    migrate(db_path)
+    if not request.use_fixture and not request.dataset_id:
+        raise ValidationError("dataset_id is required unless use_fixture is true")
+    run_request = SessionRunRequest(
+        instrument_id=request.instrument_id,
+        dataset_id=None if request.use_fixture else request.dataset_id,
+        config=SessionConfig(instrument_id=request.instrument_id),
+        costs=ResearchCosts(
+            spread_price=request.costs.spread_price,
+            slippage_price=request.costs.slippage_price,
+            fee_per_fill_usd=request.costs.fee_per_fill_usd,
+        ),
+        model=request.model,
+        use_fixture=request.use_fixture,
+        training_end=request.training_end,
+    )
+    rows = SessionRunService(db_path).select_targets(run_request)
+    return {"training_end": request.training_end, "models": rows}
+
+
 @router.get("/runs", response_model=list[RunSummary], tags=["research"])
 def list_runs(
     db_path: DbPathDep,

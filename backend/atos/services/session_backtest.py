@@ -69,6 +69,9 @@ class SessionRunRequest:
     start: datetime | None = None
     end: datetime | None = None
     use_fixture: bool = False
+    # Cut between training and holdout. When set, target selection may only look
+    # at trades that both enter and exit before it.
+    training_end: datetime | None = None
 
     def __post_init__(self) -> None:
         if self.model not in (*SESSION_MODELS, "auto"):
@@ -77,9 +80,14 @@ class SessionRunRequest:
             raise ValidationError("an imported dataset_id is required (or use_fixture=True)")
         if self.start and self.end and self.start >= self.end:
             raise ValidationError("start must be before end (half-open range)")
-        for value in (self.start, self.end):
+        for value in (self.start, self.end, self.training_end):
             if value is not None and (value.tzinfo is None or value.utcoffset() is None):
                 raise ValidationError("run bounds must be timezone-aware UTC instants")
+        if self.training_end is not None:
+            if self.start is not None and self.training_end <= self.start:
+                raise ValidationError("training_end must fall after the evaluation start")
+            if self.end is not None and self.training_end >= self.end:
+                raise ValidationError("training_end must fall before the evaluation end")
 
 
 @dataclass(frozen=True)
@@ -173,6 +181,78 @@ class SessionRunService:
             },
         )
         return result
+
+    def select_targets(self, request: SessionRunRequest) -> list[dict[str, Any]]:
+        """Compare 1R/1.5R/2R/2.5R per model on the training window only.
+
+        Each candidate is a full re-simulation of the training bars, because a
+        wider target changes which exit happens; re-pricing the stored trades
+        would have to guess the untraded path. Nothing is persisted and the
+        holdout is never simulated here.
+        """
+        from atos.research.target_selection import select_targets
+
+        config = request.config or SessionConfig(instrument_id=request.instrument_id)
+        migrate(self.db_path)
+        bars, spec_info, _source = self._load_bars(request, config)
+        economics = _economics(spec_info, config.timeframe)
+        costs = request.costs or ResearchCosts()
+        sizing = request.sizing or SizingPolicy()
+        execution = request.execution or ExecutionPolicy()
+        sessions = self._session_windows(request, bars)
+
+        start = request.start or bars[0].timestamp
+        end = (
+            request.training_end
+            or request.end
+            or (bars[-1].timestamp + timedelta(seconds=parse_timeframe(config.timeframe)))
+        )
+        if request.training_end is not None:
+            end = request.training_end
+        selected = [bar for bar in bars if start <= bar.timestamp < end]
+        if not selected:
+            window = f"{start.isoformat()} → {end.isoformat()}"
+            raise ValidationError(
+                f"training window contains no bars ({window}); data spans "
+                f"{bars[0].timestamp.isoformat()} → {bars[-1].timestamp.isoformat()}"
+            )
+        session_bars = [
+            SessionBar(bar.timestamp, bar.open, bar.high, bar.low, bar.close) for bar in selected
+        ]
+        validate_session_bar_spacing(session_bars, config.timeframe)
+
+        models = (request.model,) if request.model != "auto" else tuple(config.models)
+
+        def simulate_for(target_r: float, model: str) -> list[Trade]:
+            cfg = SessionConfig(
+                **{**config.to_dict(), "models": (model,), "auto": False, "target_r": target_r}
+            )
+            simulator = SessionSimulator(
+                economics=economics,
+                costs=costs,
+                sizing=sizing,
+                execution=execution,
+                timeframe=config.timeframe,
+                sessions=sessions,
+            )
+            return list(simulator.run(session_bars, SessionStrategy(cfg, sessions)).trades)
+
+        results = []
+        for model in models:
+            # Bind the model explicitly: a late-bound closure would re-select
+            # whichever model the loop finished on.
+            def simulate(target: float, _model: str = model) -> list[Trade]:
+                return simulate_for(target, _model)
+
+            results.append(
+                select_targets(
+                    model,
+                    simulate=simulate,
+                    training_end=request.training_end,
+                    min_training_trades=config.min_training_trades,
+                ).to_dict()
+            )
+        return results
 
     def _replay(self, run_id: str) -> SessionRunResult:
         """Rebuild a result object from the persisted run, without re-executing."""

@@ -8,9 +8,11 @@ run cannot silently mix instruments or timeframes.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from atos.db.repository import RunRepository
 from atos.db.spec_repository import ResearchRunRepository
 from atos.errors import ValidationError
 from atos.research.execution_costs import ResearchCosts
@@ -24,6 +26,15 @@ def _request(**overrides) -> SessionRunRequest:
     )
     defaults.update(overrides)
     return SessionRunRequest(**defaults)
+
+
+@pytest.fixture(scope="module")
+def service(tmp_path_factory) -> SessionRunService:
+    """A migrated database for the target-selection tests."""
+    directory = tmp_path_factory.mktemp("targets")
+    session_service = SessionRunService(directory / "targets.db")
+    session_service.run(_request())  # migrate + prove the DB is usable
+    return session_service
 
 
 @pytest.fixture(scope="module")
@@ -221,3 +232,42 @@ def test_unknown_instrument_is_rejected(tmp_path: Path) -> None:
 def test_dataset_mode_without_a_dataset_id_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValidationError):
         SessionRunService(tmp_path / "x.db").run(_request(use_fixture=False))
+
+
+# ---------------------------------------------------------------------------
+# Target selection on training bars
+# ---------------------------------------------------------------------------
+
+
+def test_target_selection_runs_each_model_over_every_multiple(service: SessionRunService) -> None:
+    """Selection re-simulates; it never re-prices stored trades."""
+    rows = service.select_targets(_request())
+    assert [row["model"] for row in rows] == ["opening_break", "trend_pullback", "sweep_reclaim"]
+    for row in rows:
+        assert [candidate["target_r"] for candidate in row["candidates"]] == [1.0, 1.5, 2.0, 2.5]
+        # The fixture is 10 trades across 27 days: far below 30 per model.
+        assert row["selected"] is False
+        assert row["reason"] == "insufficient_samples"
+        assert row["target_r"] == 1.5
+
+
+def test_target_selection_respects_the_training_cut(service: SessionRunService) -> None:
+    full = service.select_targets(_request())
+    cut = datetime(2026, 1, 20, tzinfo=UTC)
+    truncated = service.select_targets(_request(training_end=cut))
+    for full_row, cut_row in zip(full, truncated, strict=True):
+        assert cut_row["training_trades"] <= full_row["training_trades"]
+        assert cut_row["discarded_boundary"] >= 0
+
+
+def test_target_selection_does_not_persist_a_run(service: SessionRunService) -> None:
+    before = RunRepository(service.db_path).list()
+    service.select_targets(_request())
+    assert RunRepository(service.db_path).list() == before
+
+
+def test_target_selection_rejects_a_cut_outside_the_window(service: SessionRunService) -> None:
+    # A cut before the data is an operator error; say so with the actual span
+    # instead of a bare "no bars".
+    with pytest.raises(ValidationError, match="training window contains no bars.*2026-01-05"):
+        service.select_targets(_request(training_end=datetime(2020, 1, 1, tzinfo=UTC)))

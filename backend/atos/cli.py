@@ -237,6 +237,66 @@ def run_session_backtest(args: argparse.Namespace) -> int:
     return 0 if result.status == "completed" else 2
 
 
+def run_target_selection(args: argparse.Namespace) -> int:
+    """Compare 1R/1.5R/2R/2.5R per model on the training window only."""
+    from datetime import datetime
+
+    from atos.research.execution_costs import ResearchCosts
+    from atos.research.session_sim import ExecutionPolicy, SizingPolicy
+    from atos.services.session_backtest import SessionRunRequest, SessionRunService
+    from atos.strat.session import SessionConfig
+
+    training_end = None
+    if args.training_end:
+        training_end = datetime.fromisoformat(args.training_end)
+        if training_end.tzinfo is None:
+            raise SystemExit(
+                "--training-end must include an offset, e.g. 2026-02-01T00:00:00+00:00"
+            )
+    config = SessionConfig(
+        instrument_id=args.instrument_id,
+        auto=not args.single_model,
+        models=tuple(args.model) if args.model else SessionConfig().models,
+    )
+    request = SessionRunRequest(
+        instrument_id=args.instrument_id,
+        dataset_id=None if args.use_fixture else args.dataset_id,
+        config=config,
+        costs=ResearchCosts(
+            spread_price=args.spread,
+            slippage_price=args.slippage,
+            fee_per_fill_usd=args.fee,
+        ),
+        sizing=SizingPolicy(mode="fixed_units", units=args.units),
+        execution=ExecutionPolicy(mode=args.fill_mode),
+        model=args.model[0] if args.single_model and args.model else "auto",
+        use_fixture=args.use_fixture,
+        training_end=training_end,
+    )
+    rows = SessionRunService(_db_path(args)).select_targets(request)
+    if args.json:
+        print(json.dumps(rows, indent=2, sort_keys=True))
+        return 0
+    for row in rows:
+        flag = "selected" if row["selected"] else f"fallback ({row['reason']})"
+        print(
+            f"{row['model']}: target={row['target_r']}R {flag}  "
+            f"training_trades={row['training_trades']} discarded={row['discarded_boundary']}"
+        )
+        for candidate in row["candidates"]:
+            marker = " <-" if candidate["target_r"] == row["target_r"] and row["selected"] else ""
+            print(
+                f"    {candidate['target_r']}R  trades={candidate['trades']:3d}  "
+                f"net={candidate['net_pnl']:>10.5f}  win_rate={candidate['win_rate']:.3f}{marker}"
+            )
+    print()
+    print(
+        f"minimum training trades for a selection: {rows[0]['min_training_trades'] if rows else 30}"
+    )
+    print("Selection is in-sample on training bars only. Never re-pick on the holdout.")
+    return 0
+
+
 def run_session_export(args: argparse.Namespace) -> int:
     """Export a persisted run to trades.csv / report.json / manifest.json."""
     from atos.research.export import export_run
@@ -375,6 +435,35 @@ def build_parser() -> argparse.ArgumentParser:
     )
     bt.add_argument("--db-path", help="Override path to the SQLite database file")
     bt.set_defaults(func=run_backtest)
+
+    session_targets = session_sub.add_parser(
+        "select-targets", help="Compare 1R/1.5R/2R/2.5R per model on training bars only"
+    )
+    session_targets.add_argument(
+        "--instrument-id", default="XAUUSD", choices=("XAUUSD", "US30", "US100")
+    )
+    session_targets.add_argument("--dataset-id")
+    session_targets.add_argument("--use-fixture", action="store_true")
+    session_targets.add_argument(
+        "--model",
+        action="append",
+        choices=("opening_break", "trend_pullback", "sweep_reclaim"),
+    )
+    session_targets.add_argument("--single-model", action="store_true")
+    session_targets.add_argument(
+        "--training-end",
+        help="ISO-8601 instant ending the training window (holdout begins here)",
+    )
+    session_targets.add_argument(
+        "--fill-mode", default="next_open", choices=("next_open", "signal_close")
+    )
+    session_targets.add_argument("--spread", type=float, default=0.0)
+    session_targets.add_argument("--slippage", type=float, default=0.0)
+    session_targets.add_argument("--fee", type=float, default=0.0)
+    session_targets.add_argument("--units", type=float, default=1.0)
+    session_targets.add_argument("--json", action="store_true")
+    session_targets.add_argument("--db-path")
+    session_targets.set_defaults(func=run_target_selection)
 
     session_export = session_sub.add_parser(
         "export", help="Write a persisted run to trades.csv, report.json and manifest.json"
