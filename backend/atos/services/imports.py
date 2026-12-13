@@ -224,6 +224,7 @@ class ImportService:
         sessions: list[dict[str, object]] | None = None,
         now: datetime | None = None,
         origin: str = "imported",
+        history_symbol: str | None = None,
     ) -> ImportResult:
         """Atomically persist one dataset. Duplicate ids produce a 409."""
         dataset_id = dataset_id.strip()
@@ -246,14 +247,17 @@ class ImportService:
         spec = build_spec(
             dataset_id=dataset_id,
             instrument_id=instrument_id,
-            provider_symbol=spec.provider_symbol,
-            source=spec.source,
+            provider_symbol=history_symbol or spec.provider_symbol,
+            source="dukascopy_mid_estimate" if history_symbol else spec.source,
+            timestamp_convention="offset_required" if history_symbol else spec.timestamp_convention,
             source_checksum=spec.source_checksum,
             source_name=spec.source_name,
             timeframe=timeframe,
             origin=origin,
         )
-        mapping = research_mapping(instrument_id)
+        mapping = research_mapping(
+            instrument_id, provider=spec.source, provider_symbol=spec.provider_symbol
+        )
         ordered = sorted(bars, key=lambda bar: bar.timestamp)
         with managed_connection(self.db_path) as conn:
             _insert_dataset(conn, dataset_id, timeframe, mapping, ordered, spec, report)

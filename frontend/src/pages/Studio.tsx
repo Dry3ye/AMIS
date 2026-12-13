@@ -71,6 +71,18 @@ export function Studio() {
       .then(([ds, lib]) => {
         if (!controller.signal.aborted) {
           setData(ds);
+          const selected = new URLSearchParams(window.location.search).get(
+            "dataset",
+          );
+          if (
+            selected &&
+            ds.some(
+              (d) =>
+                d.dataset_id === selected &&
+                ["5m", "m5"].includes(d.timeframe.toLowerCase()),
+            )
+          )
+            setDataset(selected);
           setSaved(lib);
         }
       })

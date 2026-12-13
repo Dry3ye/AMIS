@@ -56,6 +56,30 @@ export const API_ENDPOINTS: EndpointContract[] = [
     response: "HealthResponse",
   },
   {
+    path: "/api/v1/history/audit",
+    method: "GET",
+    operationId: "audit_api_v1_history_audit_get",
+    successStatus: "200",
+    request: null,
+    response: null,
+  },
+  {
+    path: "/api/v1/history/import",
+    method: "POST",
+    operationId: "commit_api_v1_history_import_post",
+    successStatus: "201",
+    request: "Commit",
+    response: null,
+  },
+  {
+    path: "/api/v1/history/step",
+    method: "POST",
+    operationId: "advance_api_v1_history_step_post",
+    successStatus: "200",
+    request: "Window",
+    response: null,
+  },
+  {
     path: "/api/v1/intelligence/providers",
     method: "GET",
     operationId: "providers_api_v1_intelligence_providers_get",
@@ -397,6 +421,12 @@ export const API_COMPONENTS: ComponentContract[] = [
     properties: {"campaign_id": "string", "hypothesis_id": "string", "max_bars": "integer", "max_trials": "integer", "max_wall_seconds": "number", "name": "string", "parent_campaign_id": "null|string", "parent_run_id": "null|string", "phase": "string"} as Record<string, string>,
   },
   {
+    name: "Commit",
+    kind: "object",
+    required: ["end", "instrument", "revision", "start"],
+    properties: {"end": "string", "instrument": "string", "revision": "string", "start": "string"} as Record<string, string>,
+  },
+  {
     name: "CostInput",
     kind: "object",
     required: [],
@@ -653,6 +683,12 @@ export const API_COMPONENTS: ComponentContract[] = [
     kind: "object",
     required: ["loc", "msg", "type"],
     properties: {"ctx": "object", "input": "any", "loc": "array<integer|string>", "msg": "string", "type": "string"} as Record<string, string>,
+  },
+  {
+    name: "Window",
+    kind: "object",
+    required: ["end", "instrument", "start"],
+    properties: {"end": "string", "instrument": "string", "start": "string"} as Record<string, string>,
   },
   {
     name: "atos__api__research_routes__RunDetail",

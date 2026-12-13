@@ -1,3 +1,4 @@
+import { AuditButton, HistoryDownload } from "./HistoryDownload";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight, CheckCircle2, Database, FileUp, ShieldAlert, TriangleAlert, Upload,
@@ -175,7 +176,7 @@ export function Data() {
       <PageHeader
         eyebrow="RESEARCH WORKSPACE / DATA"
         title="Market data"
-        description="Import a five-minute broker export, validate it, and make it the trusted input for session experiments."
+        description="Download market history or validate a broker export for session experiments."
         actions={
           <a className="button" href="/api/v1/research/datasets" target="_blank" rel="noreferrer">
             <Database size={15} aria-hidden="true" /> API index
@@ -183,6 +184,7 @@ export function Data() {
         }
       />
 
+      <HistoryDownload refresh={refresh} />
       <div className="section-line">
         <span><i /> IMPORT PIPELINE <b>/ 01</b></span>
         <span>VALIDATION RUNS BEFORE ANY WRITE</span>
@@ -319,7 +321,7 @@ export function Data() {
               <thead>
                 <tr>
                   <th>DATASET</th><th>INSTRUMENT</th><th>TIMEFRAME</th>
-                  <th className="num">ROWS</th><th>FIRST BAR</th><th>LAST BAR</th><th>CHECKSUM</th>
+                  <th className="num">ROWS</th><th>FIRST BAR</th><th>LAST BAR</th><th>CHECKSUM</th><th>QUALITY</th>
                 </tr>
               </thead>
               <tbody>
@@ -332,6 +334,7 @@ export function Data() {
                     <td>{dateTime(row.first_ts)}</td>
                     <td>{dateTime(row.last_ts)}</td>
                     <td className="mono">{row.checksum ? `${row.checksum.slice(0, 12)}…` : "—"}</td>
+                    <td>{["5m","m5"].includes(row.timeframe.toLowerCase()) && <AuditButton id={row.dataset_id} />}</td>
                   </tr>
                 ))}
               </tbody>

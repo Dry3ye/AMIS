@@ -1,0 +1,51 @@
+.feed-panel {
+  padding: 20px;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.feed-panel h2 {
+  font-size: 18px;
+  margin: 8px 0;
+}
+.feed-panel p,
+.feed-audit {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #a0b7ae;
+  margin: 12px 0;
+}
+.feed-panel fieldset {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin: 16px 0;
+}
+.feed-panel input {
+  color-scheme: dark;
+  min-width: 0;
+}
+.feed-panel progress {
+  accent-color: var(--mint);
+}
+.feed-panel [role="alert"] {
+  color: #f6b587;
+}
+.feed-audit {
+  white-space: normal;
+  min-width: 220px;
+  max-width: 320px;
+}
+@media (max-width: 900px) {
+  .feed-panel fieldset {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 540px) {
+  .feed-panel fieldset {
+    grid-template-columns: 1fr;
+  }
+}

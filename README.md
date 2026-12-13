@@ -3,6 +3,8 @@
 A local-first trading research platform with an event-sourced kernel, historical-data import,
 and a hypothesis-first research protocol. The autonomous bot is planned but not implemented yet.
 
+[Market Data downloads](Documentation/M7-History.md) retrieves paired Dukascopy quotes and builds five-minute history.
+
 [Strategy Studio](Documentation/M7-Studio.md) lets you define M5 strategies and generate alternatives.
 
 See [Intelligence setup and validation](Documentation/M6-Intelligence.md) to compare session strategies offline or with a model.
