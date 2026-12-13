@@ -284,10 +284,13 @@ def test_a_failed_report_write_marks_the_run_failed(tmp_path: Path) -> None:
 
     db = tmp_path / "fail.db"
     service = SessionRunService(db)
-    with patch(
-        "atos.db.spec_repository.ResearchRunRepository.save_report",
-        side_effect=RuntimeError("disk full"),
-    ), pytest.raises(RuntimeError, match="disk full"):
+    with (
+        patch(
+            "atos.db.spec_repository.ResearchRunRepository.save_report",
+            side_effect=RuntimeError("disk full"),
+        ),
+        pytest.raises(RuntimeError, match="disk full"),
+    ):
         service.run(_request())
 
     rows = RunRepository(db).list()

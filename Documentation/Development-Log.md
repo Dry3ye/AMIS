@@ -8,6 +8,55 @@ Status legend: `done` = verified by a test or a command whose output is quoted;
 
 ---
 
+## 2026-12-13 — API, web screens, target study, atomic persistence
+
+Commits `5e07a9e`, `b3f96d1`, `5e618bd`, `b79101d`, `85c014d`, plus the handoff pack.
+
+### Delivered
+
+| Area | State | Evidence |
+|---|---|---|
+| Research API (`api/research_routes.py`) | done | 26 tests; import/preview/list/delete, run/create/read, trades CSV+JSON, zip export, target selection |
+| Session lab screen | done | 10 frontend tests; form → run → persisted report → export |
+| Market data screen | done | 7 frontend tests; validate-before-write, dataset list |
+| Target study panel | done | 2 frontend tests; per-model candidate table with fallback reason |
+| Target selection (`research/target_selection.py`) | done | 21 tests; re-simulates each multiple, drops boundary trades, refuses under 30 |
+| Atomic run persistence | done | failed report write leaves 0 trades, 0 sessions, 0 reports |
+
+### Verified numbers
+
+* `make check` passes end to end: **485 backend**, **48 frontend**, build ok.
+* Coverage **91 %** (5 328 statements, 460 missed), floor 80 %.
+* `make demo-session` → `run.4a11935566f6`: net −1.12284, 10 trades, coverage 0.185185.
+* Target study on the fixture: every model reports `insufficient_samples` (4/2/6 training
+  trades) and keeps 1.5R. That is the correct answer for this sample size.
+* Screenshots captured in headless Chromium with 0 console errors.
+
+### Defects found and fixed
+
+1. **Failed report write left an exportable orphan ledger.** Trades and sessions were
+   committed before the report. Now one transaction; verified 0/0/0.
+2. **Targets were anchored to the signal close** (see the CLI-slice entry). Fixed with
+   `target_anchor="entry"`; every fixture trade is now 1.491R–1.506R from its fill.
+3. **Missing dataset returned 422 instead of 404** from the run service.
+4. **Repeating an identical run raised an error**; runs are content-addressed, so a
+   repeat is a replay. Returns the stored run.
+5. **UI assumed report field names**: `max_drawdown` does not exist
+   (`max_closed_drawdown`/`max_intrabar_drawdown`), and `strategy_version` is not the
+   strategy id. Both rendered wrong values until checked against the stored JSON.
+6. **`target_selection` called `simulate` five times** instead of four, and a
+   late-bound closure in the service was waiting to select the wrong model.
+7. **A cut before the data** said "no bars"; it now names the requested window and the
+   actual data span.
+
+### Teaching note for the next session
+
+The screenshot review caught what the tests could not: a three-panel CSS grid pushed
+the trade ledger into a 200 px column and duplicated the numbers. Layout needs a real
+browser, and at least one pass at each screen after any grid change.
+
+---
+
 ## 2026-12-13 — CLI delivery slice: one command from CSV to exported artefact
 
 Commit `2f3b13d`. This closes the "…persisted report → export via one command"
