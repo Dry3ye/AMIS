@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from atos.api.deps import get_settings
 from atos.config import Settings
-from atos.db.migrate import migrate
+from atos.db.migrate import migrate, migration_versions
 from atos.main import app
 from atos.services.health import check_database
 
@@ -24,8 +24,8 @@ def test_health_reports_core_readiness(client) -> None:
     assert data["checks"]["database"]["status"] == "ready"
     assert data["checks"]["migrations"] == {
         "status": "ready",
-        "expected": [1, 2, 3, 4],
-        "applied": [1, 2, 3, 4],
+        "expected": migration_versions(),
+        "applied": migration_versions(),
         "pending": [],
         "unexpected": [],
         "missing_tables": [],
@@ -60,17 +60,18 @@ def test_missing_database_is_not_created_and_legacy_alias_matches(client, tmp_pa
 
 
 def test_pending_migration_is_reported_without_applying_it(client, settings: Settings) -> None:
+    latest = max(migration_versions())
     with closing(sqlite3.connect(settings.db_path)) as conn, conn:
-        conn.execute("DELETE FROM schema_version WHERE version = 4")
+        conn.execute("DELETE FROM schema_version WHERE version = ?", (latest,))
     response = client.get("/api/v1/health")
     assert response.status_code == 503
     checks = response.json()["checks"]
     assert checks["database"]["status"] == "ready"
     assert checks["migrations"]["status"] == "pending"
-    assert checks["migrations"]["pending"] == [4]
+    assert checks["migrations"]["pending"] == [latest]
     with closing(sqlite3.connect(settings.db_path)) as conn, conn:
         versions = [row[0] for row in conn.execute("SELECT version FROM schema_version")]
-    assert versions == [1, 2, 3]
+    assert versions == sorted(set(migration_versions()) - {latest})
 
 
 def test_unexpected_migration_is_incompatible(client, settings: Settings) -> None:
@@ -142,7 +143,7 @@ def test_existing_database_with_special_characters_in_path(tmp_path: Path) -> No
     migrate(db)
     database, migrations = check_database(db)
     assert database.status == migrations.status == "ready"
-    assert migrations.expected == migrations.applied == (1, 2, 3, 4)
+    assert migrations.expected == migrations.applied == tuple(migration_versions())
 
 
 def test_corrupt_database_is_unavailable_without_rewriting_it(tmp_path: Path) -> None:

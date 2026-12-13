@@ -37,7 +37,7 @@ def test_legacy_v3_database_migrates_without_losing_research_or_journal(
         )
 
     monkeypatch.setattr(migrations, "MIGRATIONS_DIR", source_dir)
-    assert migrate(db) == 4
+    assert migrate(db) == len(migrations.migration_versions())
     with closing(sqlite3.connect(db)) as conn, conn:
         assert (
             conn.execute("SELECT COUNT(*) FROM datasets WHERE dataset_id='ds.legacy'").fetchone()[0]
