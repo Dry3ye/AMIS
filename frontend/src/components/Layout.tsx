@@ -1,11 +1,12 @@
 import {
   Activity, BookOpenText, Database, FlaskConical, History, LayoutDashboard,
-  Layers3, Radio, Settings2, ShieldCheck,
+  Layers3, MessagesSquare, Radio, Settings2, ShieldCheck,
 } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 const navigation = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/intelligence", label: "Intelligence", icon: MessagesSquare },
   { to: "/session-lab", label: "Session Lab", icon: FlaskConical },
   { to: "/backtest", label: "Backtest", icon: FlaskConical },
   { to: "/runs", label: "Run History", icon: History },

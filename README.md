@@ -3,6 +3,8 @@
 A local-first trading research platform with an event-sourced kernel, historical-data import,
 and a hypothesis-first research protocol. The autonomous bot is planned but not implemented yet.
 
+See [Intelligence setup and validation](Documentation/M6-Intelligence.md) to compare session strategies offline or with a model.
+
 > **Status: Phase 1 foundation — paper-only, not a live trading system.**
 > The deterministic kernel is implemented and tested. Historical CSV import now stores bars with
 > provenance and feeds the existing backtest path. The autonomous worker is not implemented yet;

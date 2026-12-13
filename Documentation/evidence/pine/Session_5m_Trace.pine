@@ -1,0 +1,223 @@
+//@version=6
+strategy("Session Research 5m | Strategy",overlay=true,max_labels_count=300,process_orders_on_close=true,pyramiding=0,initial_capital=100000,default_qty_type=strategy.fixed,default_qty_value=1)
+// Standard 5-minute candles. One selection per session PER CHART.
+// All paper brackets use the signal close. Gap stops at open, stop first on ties.
+// A common observation window prevents target choice changing the training sample.
+if timeframe.in_seconds()!=300 or not chart.is_standard
+    runtime.error("Select standard 5-minute candles.")
+string route=input.string("Auto","Model",options=["Auto","Opening break","Trend pullback","Sweep reclaim"])
+string market=input.string("Both","Sessions",options=["Both","London","New York"])
+string lon=input.session("0800-1630","London local")
+string ny=input.session("0930-1600","New York local")
+int split=input.time(timestamp("01 Dec 2026 00:00 +0000"),"Freeze calibration / start holdout",tooltip="Choose a date inside loaded history before testing. Use the same split across instruments.")
+int need=input.int(30,"Minimum completed training examples per model",minval=10)
+float cost=input.float(2.0,"Round-trip cost in ticks (paper stats)",minval=0,tooltip="Include spread, fees and slippage. Separately set Strategy Properties to match your feed.")
+string policy=input.string("Calibrated","Profit target",options=["Calibrated","1R","1.5R","2R","2.5R"])
+int horizon=input.int(12,"Observation window in bars",minval=3,maxval=48,tooltip="Reserve this many bars after a signal even if a target exits early.")
+bool zones=input.bool(true,"Premium / discount over previous 48 bars")
+bool marks=input.bool(true,"Show signal labels")
+string londonZone="Europe/London"
+string newYorkZone="America/New_York"
+bool l=not na(time(timeframe.period,lon+":23456",londonZone))
+bool n=not na(time(timeframe.period,ny+":23456",newYorkZone))
+float a=ta.atr(14)[1]
+float fast=ta.ema(close,20)
+float slow=ta.ema(close,50)
+float path=math.sum(math.abs(ta.change(close)),12)
+float er=path[1]>0?math.abs(close[1]-close[13])/path[1]:0
+float hi=ta.highest(high,48)[1]
+float lo=ta.lowest(low,48)[1]
+float mid=(hi+lo)/2
+float sh=ta.highest(high,12)[1]
+float sl=ta.lowest(low,12)[1]
+float base=ta.lowest(low,3)
+float cap=ta.highest(high,3)
+float tick=syminfo.mintick
+bool warm=bar_index>=60 and a>0 and hi>lo
+bool test=time>=split
+f_model(int i)=>
+    i==0?"Opening break":i==1?"Trend pullback":"Sweep reclaim"
+f_num(float x)=>
+    na(x)?"–":str.tostring(x,"#.##")
+f_px(float x)=>
+    str.tostring(x,format.mintick)
+f_rate(int x,int y)=>
+    y==0?"–":str.tostring(x)+"/"+str.tostring(y)+" ("+str.tostring(100.0*x/y,"#")+"%)"
+var counts=array.new_int(3,0)
+var sums=array.new_float(12,0.0)
+f_pick(int m)=>
+    int k=array.get(counts,m)
+    int best=1
+    if k>=need
+        for j=0 to 3
+            if array.get(sums,4*m+j)>array.get(sums,4*m+best)
+                best:=j
+    switch policy
+        "1R"=>0
+        "1.5R"=>1
+        "2R"=>2
+        "2.5R"=>3
+        =>best
+var opens=array.new_int(2,0)
+var tops=array.new_float(2,na)
+var bottoms=array.new_float(2,na)
+var used=array.new_bool(2,false)
+var eligible=array.new_bool(2,false)
+var total=array.new_int(2,0)
+var hits=array.new_int(2,0)
+var results=array.new_float(4,na)
+var int side=0
+var int born=na
+var int model=0
+var int chosen=1
+var float en=na
+var float risk=na
+var float stopPx=na
+var float tp=na
+var bool isTest=false
+var int trials=0
+var float pnl=0.0
+var float peak=0.0
+var float dd=0.0
+var int wins=0
+var int ambiguous=0
+
+bool fire=false
+bool timeout=false
+if barstate.isconfirmed
+    if side!=0
+        bool endWindow=bar_index-born>=horizon
+        bool stopped=side==1?low<=stopPx:high>=stopPx
+        float gap=side*(open-en)/risk
+        for j=0 to 3
+            if na(array.get(results,j))
+                float mult=1.0+j*0.5
+                float goal=math.round_to_mintick(en+side*risk*mult)
+                bool reached=side==1?high>=goal:low<=goal
+                bool beyond=side*(open-goal)>=0
+                if stopped or reached or endWindow
+                    float gain=beyond?mult:stopped?math.min(-1.0,gap):reached?mult:side*(close-en)/risk
+                    array.set(results,j,gain-cost*tick/risk)
+                    if j==chosen
+                        timeout:=endWindow and not stopped and not reached
+                        if isTest and stopped and reached and not beyond and gap> -1
+                            ambiguous+=1
+        if endWindow
+            if isTest
+                float ret=array.get(results,chosen)
+                trials+=1
+                wins+=ret>0?1:0
+                pnl+=ret
+                peak:=math.max(peak,pnl)
+                dd:=math.max(dd,peak-pnl)
+            else if time_close<=split
+                array.set(counts,model,array.get(counts,model)+1)
+                for j=0 to 3
+                    int idx=model*4+j
+                    array.set(sums,idx,array.get(sums,idx)+array.get(results,j))
+            side:=0
+    // Build independent opening ranges even while a previous signal is being observed.
+    for s=0 to 1
+        bool inside=s==0?l:n
+        bool was=s==0?l[1]:n[1]
+        string tz=s==0?londonZone:newYorkZone
+        string hours=s==0?lon:ny
+        bool enabled=market=="Both" or market==(s==0?"London":"New York")
+        bool start=inside and (not was or dayofmonth(time,tz)!=dayofmonth(time[1],tz))
+        if start
+            array.set(opens,s,1)
+            array.set(tops,s,high)
+            array.set(bottoms,s,low)
+            array.set(used,s,false)
+            bool ok=enabled and warm and str.format_time(time,"HHmm",tz)==str.substring(hours,0,4)
+            array.set(eligible,s,ok)
+            if ok and test
+                array.set(total,s,array.get(total,s)+1)
+        else if inside
+            int b=array.get(opens,s)+1
+            array.set(opens,s,b)
+            if b<=3
+                array.set(tops,s,math.max(high,array.get(tops,s)))
+                array.set(bottoms,s,math.min(low,array.get(bottoms,s)))
+    // New York gets first refusal during overlap. No simultaneous positions.
+    for passNo=0 to 1
+        int s=1-passNo
+        bool inside=s==0?l:n
+        int b=array.get(opens,s)
+        float upper=array.get(tops,s)
+        float lower=array.get(bottoms,s)
+        if inside and array.get(eligible,s) and not array.get(used,s) and side==0 and not timeout and b>3 and warm
+            float body=math.abs(close-open)
+            bool expansion=body>=0.65*a and high-low<=2.5*a
+            int br=expansion and b<=15?(close>upper+0.05*a and close[1]<=upper and close>open?1:close<lower-0.05*a and close[1]>=lower and close<open?-1:0):0
+            bool trend=er>=0.30 and math.abs(fast[1]-slow[1])>=0.25*a
+            int pb=trend and body>=0.25*a?(fast>slow and fast>fast[3] and low<=fast and close>high[1] and close>open?1:fast<slow and fast<fast[3] and high>=fast and close<low[1] and close<open?-1:0):0
+            bool rangeMode=er<0.30 and high-low<=2.5*a
+            int sw=rangeMode?(low<sl-0.05*a and close>sl and close<mid and close>open?1:high>sh+0.05*a and close<sh and close>mid and close<open?-1:0):0
+            int m=route=="Auto"?(br!=0?0:pb!=0?1:2):route=="Opening break"?0:route=="Trend pullback"?1:2
+            int d=m==0?br:m==1?pb:sw
+            float anchor=m==0?(d==1?upper:lower):m==1?(d==1?base:cap):(d==1?low:high)
+            float dist=math.max(0.7*a,d*(close-anchor)+0.15*a)
+            // Even tick counts make all four half-R targets tradable.
+            float width=math.ceil(dist/(2*tick))*2*tick
+            if d!=0 and width<=2.5*a and cost*tick<=0.20*width
+                side:=d
+
+                born:=bar_index
+                model:=m
+                chosen:=f_pick(m)
+                isTest:=test
+                en:=close
+                risk:=width
+                stopPx:=math.round_to_mintick(en-d*risk)
+                tp:=math.round_to_mintick(en+d*risk*(1+chosen*0.5))
+                array.fill(results,na)
+                array.set(used,s,true)
+                if test
+                    array.set(hits,s,array.get(hits,s)+1)
+                fire:=true
+                string msg=(s==0?"London":"New York")+" | "+f_model(m)+(d==1?" LONG":" SHORT")+"\nEntry "+f_px(en)+"  SL "+f_px(stopPx)+"  TP "+f_px(tp)
+                if marks
+                    label.new(bar_index,d==1?low:high,msg,style=d==1?label.style_label_up:label.style_label_down,color=d==1?color.teal:color.maroon,textcolor=color.white,size=size.small)
+                alert(syminfo.ticker+" "+msg,alert.freq_once_per_bar_close)
+if timeout
+    strategy.close("Trade",immediately=true)
+if fire and isTest and strategy.position_size==0
+    strategy.entry("Trade",side==1?strategy.long:strategy.short,comment=f_model(model))
+    strategy.exit("Exit","Trade",stop=stopPx,limit=tp)
+bool active=side!=0 and na(array.get(results,chosen))
+plot(active?en:na,"Entry",color=color.blue,style=plot.style_linebr)
+plot(active?stopPx:na,"Stop",color=color.red,style=plot.style_linebr)
+plot(active?tp:na,"Target",color=color.teal,style=plot.style_linebr)
+p1=plot(zones?hi:na,"Premium high",color=color.new(color.red,60))
+p2=plot(zones?mid:na,"Equilibrium",color=color.gray)
+p3=plot(zones?lo:na,"Discount low",color=color.new(color.teal,60))
+fill(p1,p2,color.new(color.red,90))
+fill(p2,p3,color.new(color.teal,90))
+var table hud=table.new(position.top_right,2,10,bgcolor=#122235)
+f_row(int i,string name,string val)=>
+    table.cell(hud,0,i,name,text_color=#ABCAE5,text_size=size.small)
+    table.cell(hud,1,i,val,text_color=color.white,text_size=size.small)
+if barstate.islast
+    f_row(0,syminfo.ticker+"  5m",test?"HOLDOUT":"TRAINING")
+    for i=0 to 1
+        f_row(i+1,i==0?"London signals":"NY signals",f_rate(array.get(hits,i),array.get(total,i)))
+    for m=0 to 2
+        int k=array.get(counts,m)
+        int j=f_pick(m)
+        string note=policy!="Calibrated"?" fixed":k<need?" fallback":array.get(sums,4*m+j)<=0?" weak":""
+        f_row(m+3,f_model(m)+"  n="+str.tostring(k),f_num(1+j*0.5)+"R"+note)
+    f_row(6,"Holdout wins",f_rate(wins,trials))
+    f_row(7,"Mean R / max DD",trials>0?f_num(pnl/trials)+" / "+f_num(dd)+"R":"–")
+    f_row(8,"Both levels hit",str.tostring(ambiguous))
+    f_row(9,"Status",active?f_model(model):side!=0?"Observing":l or n?"Scanning":"Outside hours")
+
+// Diagnostic only. Append to the unmodified strategy.
+bool traceAll = input.bool(false, "Log every confirmed OHLC bar", group="AMIS trace")
+string utcOpen = str.format_time(time, "yyyy-MM-dd", "UTC")+"T"+str.format_time(time, "HH:mm:ss", "UTC")+"Z"
+if barstate.isconfirmed and traceAll
+    log.info("AMIS_BAR,"+utcOpen+","+str.tostring(open,"#.############")+","+str.tostring(high,"#.############")+","+str.tostring(low,"#.############")+","+str.tostring(close,"#.############"))
+if barstate.isconfirmed and fire
+    string tag = model==0?"opening_break":model==1?"trend_pullback":"sweep_reclaim"
+    string rec = "AMIS_SIG,"+utcOpen+","+tag+","+(side==1?"long":"short")+","+f_px(en)+","+f_px(stopPx)+","+f_px(tp)
+    log.info(rec+","+str.tostring(a,"#.############")+","+str.tostring(er,"#.############")+","+str.tostring(fast,"#.############")+","+str.tostring(slow,"#.############")+","+(isTest?"1":"0"))

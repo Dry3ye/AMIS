@@ -396,7 +396,7 @@ class SessionRunService:
                 "source_checksum": spec.get("source_checksum"),
                 "rows": spec.get("rows"),
                 "spec": spec,
-                "is_fixture": source_label == FIXTURE_SOURCE,
+                "is_fixture": source_label == FIXTURE_SOURCE or spec.get("origin") == "synthetic",
             },
             "evaluation": {
                 "start": start.isoformat(),
@@ -511,7 +511,9 @@ class SessionRunService:
         )
         report["status"] = status
         report["status_reason"] = reason
-        report["is_fixture"] = spec.get("source") == FIXTURE_SOURCE
+        report["is_fixture"] = (
+            spec.get("source") == FIXTURE_SOURCE or spec.get("origin") == "synthetic"
+        )
         report["dataset_id"] = spec.get("dataset_id")
         report["dataset_checksum"] = spec.get("source_checksum")
         report["quote_currency"] = spec.get("quote_currency", "USD")

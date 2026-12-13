@@ -181,14 +181,14 @@ class TestVerificationService:
         service.verify_dataset(
             "ds.v",
             candidate=_frame(200),
-            reference=_frame(200),
+            reference=_frame(200, offset=0.01),
             reference_source="vendor B",
             tolerance=0.05,
         )
         again = service.verify_dataset(
             "ds.v",
             candidate=_frame(200),
-            reference=_frame(200),
+            reference=_frame(200, offset=0.01),
             reference_source="vendor C",
             tolerance=0.05,
         )
@@ -247,7 +247,7 @@ class TestSyntheticCanNeverBeVerified:
         result = VerificationService(imported).verify_dataset(
             "ds.v",
             candidate=_frame(200),
-            reference=_frame(200),
+            reference=_frame(200, offset=0.01),
             reference_source="vendor B",
             tolerance=0.05,
         )

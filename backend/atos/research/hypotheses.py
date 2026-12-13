@@ -9,8 +9,8 @@ what it was hoped to do.
 
 Two honesty constraints shape every record below:
 
-* The thresholds come from the brief's prose. The original Pine source is not in
-  the repository, so these are *our* implementation of a described rule, not a
+* The thresholds come from the brief's prose. The Pine source was recovered after M5.
+  These records describe the AMIS implementation, not a
   verified match to the original. The claim is therefore about the rule as
   implemented.
 * Every kill criterion is measurable from an evaluation report. "Does not work"

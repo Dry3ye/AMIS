@@ -2,12 +2,8 @@
 
 **Status: harness only. No parity claim is made.**
 
-The brief says "The companion package includes the original Pine code for exact
-threshold reference." The repository contains no ``.pine`` file and no machine-
-readable form of the three model definitions — only the model table in the
-brief's prose. Without the reference there is nothing to compare against, so
-this module provides the *machinery* for the comparison and records precisely
-what cannot be settled without it.
+Originals and a trace exporter are under Documentation/evidence/pine.
+Runtime parity requires a real signal capture and matching bar history.
 
 What the harness does:
 
@@ -33,6 +29,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -116,26 +113,15 @@ class ParityReport:
         }
 
 
-# The specific facts only the Pine source can settle. Recorded here so a
-# reviewer sees the exact gaps rather than a vague "not verified".
+# Runtime differences to measure on matching data.
 PINE_UNKNOWNS: tuple[str, ...] = (
-    "ATR seeding: Pine ta.atr uses RMA seeded from the first sma; our Wilder "
-    "implementation seeds the same way, but the *first valid bar index* has not "
-    "been confirmed against the reference.",
-    "Efficiency ratio denominator: whether Pine guards a zero denominator "
-    "(no movement) by returning na or by returning 1.0 is unknown.",
-    "Session bar numbering: whether bar 1 is the first bar whose *open* is "
-    "inside the session, or the first bar whose *close* is inside it.",
-    "Tick rounding of stop/target: Pine may round to mintick before or after "
-    "adding the ATR buffer; the order changes the stop by up to one tick.",
-    "Reservation semantics: whether the 12-bar reservation starts at the signal "
-    "bar or the fill bar.",
-    "Cost filter: the exact comparison (gross R vs target R, or net R vs "
-    "target R) and whether fees are included.",
-    "Overlap priority: whether New York is evaluated before London on a "
-    "shared session day, which the brief states but the Pine code would confirm.",
-    "Warm-up: whether the 60-bar warm-up resets at each session open or runs "
-    "continuously across sessions.",
+    "ATR initialization and bounded versus continuous Wilder history",
+    "EMA seed, slope horizon and current versus completed-bar alignment",
+    "Zero-path efficiency behavior on flat bars",
+    "Opening range versus prior rolling boundaries",
+    "Even-tick rounding and cost-filter thresholds",
+    "Reservation expiry, timeout and overlap priority",
+    "Loaded history and session warm-up coverage",
 )
 
 
@@ -229,7 +215,7 @@ def compare(
     then compared. Matching on levels would report a rounding difference as two
     independent missing signals, which sends a reader hunting for the wrong bug.
     """
-    if tolerance <= 0:
+    if not math.isfinite(tolerance) or tolerance <= 0:
         raise ValidationError("tolerance must be positive")
     if not theirs:
         return ParityReport(
@@ -244,6 +230,12 @@ def compare(
 
     ours_by_key = {signal.key(): signal for signal in ours}
     theirs_by_key = {signal.key(): signal for signal in theirs}
+    if len(ours_by_key) != len(ours) or len(theirs_by_key) != len(theirs):
+        raise ValidationError("duplicate signal keys")
+    for signal in (*ours, *theirs):
+        levels = (signal.entry_reference, signal.stop_price, signal.target_price)
+        if any(v is not None and not math.isfinite(v) for v in levels):
+            raise ValidationError("non-finite price in signal comparison")
     mismatches: list[SignalMismatch] = []
     identical = 0
 

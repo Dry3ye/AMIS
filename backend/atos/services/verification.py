@@ -28,6 +28,7 @@ What it deliberately refuses:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -128,6 +129,8 @@ def _normalise(frame: Sequence[tuple[datetime, float]]) -> dict[datetime, float]
     for timestamp, price in frame:
         if timestamp.tzinfo is None:
             raise ValidationError("comparison timestamps must be timezone-aware")
+        if not math.isfinite(price) or timestamp.astimezone(UTC) in out:
+            raise ValidationError("nonfinite price or duplicate timestamp")
         out[timestamp.astimezone(UTC)] = float(price)
     return out
 
@@ -173,7 +176,25 @@ class VerificationService:
                 ),
                 "comparison": None,
             }
-        result = compare_frames(candidate, reference, tolerance=tolerance, min_overlap=min_overlap)
+        if not math.isfinite(tolerance) or min_overlap < MIN_OVERLAP_BARS:
+            raise ValidationError("invalid tolerance or insufficient overlap threshold")
+        if not reference_source.strip():
+            raise ValidationError("reference source required")
+        # The stored revision alone determines the candidate. A caller-supplied
+        # frame can witness a subset, but cannot substitute unrelated prices.
+        stored = _normalise(rows)
+        witness = _normalise(candidate)
+        if not witness or any(stored.get(t) != v for t, v in witness.items()):
+            raise ValidationError("candidate does not match stored dataset")
+        result = compare_frames(rows, reference, tolerance=tolerance, min_overlap=min_overlap)
+        if result.verdict == "pass" and result.worst_difference == 0:
+            return {
+                "dataset_id": dataset_id,
+                "promoted": False,
+                "reason": "independence_unproven",
+                "comparison": result.to_dict(),
+                "detail": "Identical closing prices require separate lineage evidence.",
+            }
         if result.verdict == "inconclusive":
             return {
                 "dataset_id": dataset_id,

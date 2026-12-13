@@ -32,6 +32,7 @@ from atos.domain.bar_validation import parse_timeframe
 from atos.domain.sessions import DEFAULT_SESSIONS, SessionWindow, session_windows
 from atos.errors import ValidationError
 from atos.research.execution_costs import FillPrice, ResearchCosts, fill_price
+from atos.research.pointintime import CompletedBars
 
 EXECUTION_MODES = frozenset({"next_open", "signal_close"})
 SIZING_MODES = frozenset({"fixed_units", "fixed_risk"})
@@ -439,12 +440,14 @@ class SessionSimulator:
         and after that bar's exits were evaluated, so a signal on bar *index* can
         never be filled by bar *index* under ``next_open``.
         """
+        visible: CompletedBars[SessionBar] = CompletedBars()
         for index, bar in enumerate(bars):
             self._result.bars = index + 1
             self._process_pending(index, bar)
             self._maybe_exit(index, bar)
             self._mark(index, bar)
-            signals = decide(index, bars)
+            visible = visible.append_bar(bar)
+            signals = decide(index, visible)
             if signals:
                 self._accept_signals(index, bar, signals)
         self._finish(bars)

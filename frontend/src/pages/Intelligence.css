@@ -1,0 +1,10 @@
+.research-chat { margin: 18px 0; padding: 22px; overflow-wrap:anywhere; }
+.research-chat h2 { font-size: 16px; line-height: 1.5; }
+.study-controls { display:grid; grid-template-columns: 1fr 2fr 1fr 1fr; gap: 14px; }
+.study-controls label { min-width:0; }
+.research-chat textarea { display:block; width:100%; padding:14px; min-height:90px; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:8px; font:inherit; resize:vertical; margin:16px 0; }
+.research-chat textarea:focus { outline:1px solid var(--mint); }
+.study-answer { white-space:pre-wrap; font-size:14px; line-height:1.65; }
+.study-caption {color:#a0b7ae; font-size:13px; line-height:1.6;}
+@media(max-width:850px) { .study-controls {grid-template-columns:1fr 1fr;} }
+@media(max-width:500px) { .study-controls {grid-template-columns:1fr;} }

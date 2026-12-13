@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Generic, TypeVar
+from typing import Generic, TypeVar, overload
 
 from atos.errors import ValidationError
 
@@ -27,7 +27,7 @@ class LookAheadError(ValidationError):
     """Raised when code tries to read past the point-in-time cursor."""
 
 
-@dataclass
+@dataclass(init=False)
 class PointInTimeView(Generic[T]):
     """A window over ``series`` that only widens forwards.
 
@@ -37,12 +37,16 @@ class PointInTimeView(Generic[T]):
     instead of silently re-scoring an old decision with new data.
     """
 
-    series: Sequence[T]
+    _source: tuple[T, ...]
     _cursor: int = -1
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.series, Sequence):
-            self.series = tuple(self.series)
+    def __init__(self, series: Sequence[T]) -> None:
+        self._source = tuple(series)
+        self._cursor = -1
+
+    @property
+    def series(self) -> tuple[T, ...]:
+        return self._source[: self.visible]
 
     @property
     def cursor(self) -> int:
@@ -57,9 +61,9 @@ class PointInTimeView(Generic[T]):
             raise LookAheadError(
                 f"point-in-time cursor cannot move backwards ({self._cursor} -> {index})"
             )
-        if index >= len(self.series):
+        if index >= len(self._source):
             raise LookAheadError(
-                f"cursor {index} is past the end of the series (len={len(self.series)})"
+                f"cursor {index} is past the end of the series (len={len(self._source)})"
             )
         self._cursor = index
 
@@ -71,22 +75,53 @@ class PointInTimeView(Generic[T]):
             )
         if index < 0:
             raise LookAheadError(f"negative index {index}")
-        return self.series[index]
+        return self._source[index]
 
     def history(self) -> Sequence[T]:
         """Everything visible, oldest first. A copy, so callers cannot mutate it."""
-        return self.series[: self._cursor + 1]
+        return self.series
 
     def latest(self) -> T:
         if self._cursor < 0:
             raise LookAheadError("no bar has been made visible yet")
-        return self.series[self._cursor]
+        return self._source[self._cursor]
 
     def __iter__(self) -> Iterator[T]:
-        return iter(self.series[: self._cursor + 1])
+        return iter(self.series)
 
     def __len__(self) -> int:
         return self._cursor + 1
+
+
+@dataclass(frozen=True, slots=True)
+class CompletedBars(Sequence[T]):
+    """Snapshot of a prefix, sharing immutable pages without exposing later bars."""
+
+    pages: tuple[tuple[T, ...], ...] = ()
+    tail: tuple[T, ...] = ()
+
+    def append_bar(self, bar: T) -> CompletedBars[T]:
+        tail = self.tail + (bar,)
+        if len(tail) == 256:
+            return CompletedBars(self.pages + (tail,), ())
+        return CompletedBars(self.pages, tail)
+
+    def __len__(self) -> int:
+        return 256 * len(self.pages) + len(self.tail)
+
+    @overload
+    def __getitem__(self, index: int) -> T: ...
+    @overload
+    def __getitem__(self, index: slice) -> tuple[T, ...]: ...
+    def __getitem__(self, index: int | slice) -> T | tuple[T, ...]:
+        if isinstance(index, slice):
+            return tuple(self[i] for i in range(*index.indices(len(self))))
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError(index)
+        page, off = divmod(index, 256)
+        return self.tail[off] if page == len(self.pages) else self.pages[page][off]
 
 
 @dataclass(frozen=True)

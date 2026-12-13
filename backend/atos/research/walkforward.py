@@ -90,7 +90,7 @@ def rolling_folds(
         raise ValidationError("train_bars and test_bars must be positive")
     if embargo < 0:
         raise ValidationError("embargo cannot be negative")
-    step = step_bars or test_bars
+    step = test_bars if step_bars is None else step_bars
     if step <= 0:
         raise ValidationError("step_bars must be positive")
 

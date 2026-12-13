@@ -56,6 +56,38 @@ export const API_ENDPOINTS: EndpointContract[] = [
     response: "HealthResponse",
   },
   {
+    path: "/api/v1/intelligence/providers",
+    method: "GET",
+    operationId: "providers_api_v1_intelligence_providers_get",
+    successStatus: "200",
+    request: null,
+    response: null,
+  },
+  {
+    path: "/api/v1/intelligence/threads/{thread}",
+    method: "GET",
+    operationId: "history_api_v1_intelligence_threads__thread__get",
+    successStatus: "200",
+    request: null,
+    response: null,
+  },
+  {
+    path: "/api/v1/intelligence/threads/{thread}",
+    method: "POST",
+    operationId: "enqueue_api_v1_intelligence_threads__thread__post",
+    successStatus: "202",
+    request: "Question",
+    response: null,
+  },
+  {
+    path: "/api/v1/intelligence/threads/{thread}/{turn}/cancel",
+    method: "POST",
+    operationId: "cancel_api_v1_intelligence_threads__thread___turn__cancel_post",
+    successStatus: "200",
+    request: null,
+    response: null,
+  },
+  {
     path: "/api/v1/journal/hypothesis/{hypothesis_id}",
     method: "GET",
     operationId: "get_journal_by_hypothesis_api_v1_journal_hypothesis__hypothesis_id__get",
@@ -353,6 +385,12 @@ export const API_COMPONENTS: ComponentContract[] = [
     properties: {"status": "string"} as Record<string, string>,
   },
   {
+    name: "DatasetIdentity",
+    kind: "object",
+    required: ["is_fixture", "source", "source_checksum"],
+    properties: {"is_fixture": "boolean", "source": "string", "source_checksum": "string"} as Record<string, string>,
+  },
+  {
     name: "DatasetRegisterRequest",
     kind: "object",
     required: ["dataset_id", "source", "symbol", "timeframe"],
@@ -449,6 +487,12 @@ export const API_COMPONENTS: ComponentContract[] = [
     properties: {"results": "array<ref:JournalEntryResponse>", "total": "integer"} as Record<string, string>,
   },
   {
+    name: "ManifestBody",
+    kind: "object",
+    required: ["dataset", "instrument_id", "model", "strategy", "strategy_version"],
+    properties: {"dataset": "ref:DatasetIdentity", "instrument_id": "string", "model": "string", "strategy": "string", "strategy_version": "string"} as Record<string, string>,
+  },
+  {
     name: "MigrationHealthResponse",
     kind: "object",
     required: ["status"],
@@ -467,6 +511,18 @@ export const API_COMPONENTS: ComponentContract[] = [
     properties: {"acknowledge_naive_utc": "boolean", "content": "string", "filename": "string", "instrument_id": "string", "timeframe": "string"} as Record<string, string>,
   },
   {
+    name: "Question",
+    kind: "object",
+    required: ["prompt"],
+    properties: {"cloud_consent": "boolean", "dataset_id": "null|string", "fee_per_fill_usd": "number", "model": "string", "prompt": "string", "provider": "string", "slippage_price": "number", "spread_price": "number", "target_r": "string"} as Record<string, string>,
+  },
+  {
+    name: "ReportBody",
+    kind: "object",
+    required: ["coverage", "expectancy_r", "expectancy_usd", "gross_pnl", "is_fixture", "max_closed_drawdown", "max_intrabar_drawdown", "model", "net_pnl", "profit_factor", "run_id", "trade_count", "win_rate"],
+    properties: {"coverage": "null|number", "expectancy_r": "null|number", "expectancy_usd": "null|number", "gross_pnl": "number", "is_fixture": "boolean", "max_closed_drawdown": "null|number", "max_intrabar_drawdown": "null|number", "model": "string", "net_pnl": "number", "profit_factor": "null|number", "run_id": "string", "trade_count": "integer", "win_rate": "null|number"} as Record<string, string>,
+  },
+  {
     name: "RunListItem",
     kind: "object",
     required: ["run_id", "run_type", "started_at", "status", "strategy"],
@@ -476,13 +532,13 @@ export const API_COMPONENTS: ComponentContract[] = [
     name: "RunManifest",
     kind: "object",
     required: ["run_id"],
-    properties: {"config_hash": "null|string", "created_at": "null|string", "manifest": "null|object", "run_id": "string"} as Record<string, string>,
+    properties: {"config_hash": "null|string", "created_at": "null|string", "manifest": "null|ref:ManifestBody", "run_id": "string"} as Record<string, string>,
   },
   {
     name: "RunReport",
     kind: "object",
     required: ["report", "run_id"],
-    properties: {"created_at": "null|string", "report": "object", "run_id": "string", "status": "null|string"} as Record<string, string>,
+    properties: {"created_at": "null|string", "report": "ref:ReportBody", "run_id": "string", "status": "null|string"} as Record<string, string>,
   },
   {
     name: "RunStatus",
@@ -518,7 +574,7 @@ export const API_COMPONENTS: ComponentContract[] = [
     name: "SessionRunResponse",
     kind: "object",
     required: ["bars", "manifest", "report", "run_id", "status", "trades"],
-    properties: {"bars": "integer", "manifest": "object", "report": "object", "run_id": "string", "status": "string", "trades": "integer"} as Record<string, string>,
+    properties: {"bars": "integer", "manifest": "ref:ManifestBody", "report": "ref:ReportBody", "run_id": "string", "status": "string", "trades": "integer"} as Record<string, string>,
   },
   {
     name: "SessionWindowInfo",
@@ -560,7 +616,7 @@ export const API_COMPONENTS: ComponentContract[] = [
     name: "atos__api__research_routes__RunDetail",
     kind: "object",
     required: ["run_id"],
-    properties: {"manifest": "null|object", "report": "null|object", "run_id": "string", "sessions": "array<ref:SessionRow>", "trades": "array<ref:TradeRow>"} as Record<string, string>,
+    properties: {"manifest": "null|ref:RunManifest", "report": "null|ref:RunReport", "run_id": "string", "sessions": "array<ref:SessionRow>", "trades": "array<ref:TradeRow>"} as Record<string, string>,
   },
   {
     name: "atos__api__schemas__RunDetail",

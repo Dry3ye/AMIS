@@ -48,7 +48,7 @@
   },
   "dataset": {
     "dataset_id": "ds.fixture.xauusd.5m",
-    "is_fixture": false,
+    "is_fixture": true,
     "rows": 4536,
     "source": "csv",
     "source_checksum": "da19ad99ad1bd73d8600ca4393be1394c4f4cd035b3d5535d14d11fdc28d20d2",
@@ -80,7 +80,7 @@
   "demo": {
     "dataset_checksum": "da19ad99ad1bd73d8600ca4393be1394c4f4cd035b3d5535d14d11fdc28d20d2",
     "fixture_source": "fixture",
-    "generated_at": "2026-12-13T17:19:41.082381+00:00",
+    "generated_at": "2026-12-13T17:40:13.932557+00:00",
     "note": "Deterministic offline fixture. Proves determinism, model coverage, accounting and reporting only; it is not a profitability result."
   },
   "economics": {
@@ -106,7 +106,7 @@
   },
   "instrument_id": "XAUUSD",
   "model": "auto",
-  "run_id": "run.e2b88cd4deb7",
+  "run_id": "run.0a5db75c8458",
   "sessions": [
     {
       "end": "16:30",

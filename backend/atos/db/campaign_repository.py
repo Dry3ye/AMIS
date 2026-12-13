@@ -341,6 +341,42 @@ class JobRepository:
                 if row is None:
                     raise NotFoundError(f"job not found: {job_id}")
                 raise ValidationError(f"job '{job_id}' is already {row[0]}")
+            # The claim and seal commit together. A failed validation rolls back both.
+            campaign = conn.execute(
+                "SELECT c.hypothesis_id, j.inputs, j.job_type FROM research_jobs j "
+                "JOIN research_campaigns c USING(campaign_id) "
+                "WHERE j.job_id=? AND c.phase='confirm'",
+                (job_id,),
+            ).fetchone()
+            if campaign:
+                hypothesis, raw, kind = campaign
+                if kind == "optimise":
+                    raise ValidationError("optimisation cannot consume a confirmation window")
+                inputs = json.loads(raw)
+                spec = conn.execute(
+                    "SELECT spec FROM dataset_specs WHERE dataset_id=?", (inputs.get("dataset_id"),)
+                ).fetchone()
+                if not spec or not (revision := json.loads(spec[0]).get("source_checksum")):
+                    raise ValidationError("confirmation requires an imported dataset_id")
+                try:
+                    start, end = (datetime.fromisoformat(inputs[k]) for k in ("start", "end"))
+                    if start.utcoffset() is None or end.utcoffset() is None or start >= end:
+                        raise ValueError
+                except (ValueError, KeyError, TypeError) as exc:
+                    raise ValidationError("confirmation requires aware start and end") from exc
+                family = hypothesis.split("-v")[0]
+                lo, hi = (t.astimezone(UTC).isoformat() for t in (start, end))
+                if conn.execute(
+                    "SELECT 1 FROM research_seals WHERE family=? AND revision=? "
+                    "AND start_at < ? AND end_at > ?",
+                    (family, revision, hi, lo),
+                ).fetchone():
+                    raise ValidationError("confirmation window already consumed")
+                conn.execute(
+                    "INSERT INTO research_seals(family,revision,start_at,end_at,job_id) "
+                    "VALUES (?,?,?,?,?)",
+                    (family, revision, lo, hi, job_id),
+                )
         return self.get(job_id)
 
     def request_cancel(self, job_id: str) -> Job:

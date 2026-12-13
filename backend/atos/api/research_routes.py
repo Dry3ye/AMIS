@@ -129,13 +129,46 @@ class SessionRunInput(BaseModel):
     end: datetime | None = None
 
 
+class ReportBody(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    run_id: str
+    model: str
+    is_fixture: bool
+    trade_count: int
+    max_closed_drawdown: float | None
+    max_intrabar_drawdown: float | None
+    profit_factor: float | None
+    expectancy_r: float | None
+    expectancy_usd: float | None
+    coverage: float | None
+    gross_pnl: float
+    net_pnl: float
+    win_rate: float | None
+
+
+class DatasetIdentity(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    is_fixture: bool
+    source: str
+    source_checksum: str
+
+
+class ManifestBody(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    strategy: str
+    strategy_version: str
+    dataset: DatasetIdentity
+    instrument_id: str
+    model: str
+
+
 class SessionRunResponse(BaseModel):
     run_id: str
     status: str
     bars: int
     trades: int
-    report: dict[str, Any]
-    manifest: dict[str, Any]
+    report: ReportBody
+    manifest: ManifestBody
 
 
 class RunSummary(BaseModel):
@@ -207,16 +240,11 @@ class SessionRow(BaseModel):
 
 
 class RunManifest(BaseModel):
-    """Provenance for a run; the inner manifest is free-form by design.
-
-    The wrapper fields are typed because they are always present, while
-    ``manifest`` stays a dict: it is a versioned document whose shape is allowed
-    to grow without breaking clients that read the keys they know.
-    """
+    """Stable manifest fields with forward-compatible extensions."""
 
     run_id: str
     config_hash: str | None = None
-    manifest: dict[str, Any] | None = None
+    manifest: ManifestBody | None = None
     created_at: str | None = None
 
 
@@ -225,7 +253,7 @@ class RunReport(BaseModel):
 
     run_id: str
     status: str | None = None
-    report: dict[str, Any]
+    report: ReportBody
     created_at: str | None = None
 
 
@@ -233,8 +261,8 @@ class RunDetail(BaseModel):
     """Everything one run produced, in the order the UI renders it."""
 
     run_id: str
-    manifest: dict[str, Any] | None = None
-    report: dict[str, Any] | None = None
+    manifest: RunManifest | None = None
+    report: RunReport | None = None
     trades: list[TradeRow] = Field(default_factory=list)
     sessions: list[SessionRow] = Field(default_factory=list)
 
@@ -361,8 +389,8 @@ def create_run(request: SessionRunInput, db_path: DbPathDep) -> SessionRunRespon
         status=result.status,
         bars=result.bars,
         trades=result.trades,
-        report=result.report,
-        manifest=result.manifest,
+        report=ReportBody.model_validate(result.report),
+        manifest=ManifestBody.model_validate(result.manifest),
     )
 
 
