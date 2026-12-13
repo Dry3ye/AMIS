@@ -435,3 +435,21 @@ a.table-id:hover { color: #78f0c8 !important; }
 @media (max-width: 980px) {
   .session-layout, .data-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Session lab: setup left, result right. The target study is a full-width
+   section below both, because its tables need the width. */
+.session-layout { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); align-items: start; }
+.target-study-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.target-study { display: flex; flex-direction: column; gap: 13px; margin-top: 16px; }
+.target-study .field-row { grid-template-columns: minmax(0, 220px) auto; align-items: end; }
+.target-row { padding: 13px 14px; border: 1px solid #22382f; border-radius: 6px; background: #0d1917; }
+.target-row-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 9px; font-size: 11px; }
+.target-row-head strong { color: #dcead9; font-weight: 600; }
+.target-row-head span { color: #8ba79a; font: 500 9px var(--mono); letter-spacing: .06em; }
+.target-row-head span.positive { color: var(--mint-soft); }
+.target-row .selected-row td { background: #14332a80; color: var(--mint-soft); }
+.target-foot { display: block; margin-top: 8px; color: #6f887c; font: 9px var(--mono); letter-spacing: .04em; }
+@media (max-width: 980px) {
+  .session-layout { grid-template-columns: minmax(0, 1fr); }
+  .target-study .field-row { grid-template-columns: minmax(0, 1fr); }
+}

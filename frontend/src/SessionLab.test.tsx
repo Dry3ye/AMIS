@@ -194,3 +194,61 @@ describe("session lab", () => {
     expect(await screen.findByText(/only Opening break runs/)).not.toBeNull();
   });
 });
+
+describe("target study", () => {
+  const study = {
+    training_end: "2026-01-20T00:00:00Z",
+    models: [{
+      model: "opening_break", target_r: 1.5, selected: false, reason: "insufficient_samples",
+      training_trades: 2, discarded_boundary: 0, min_training_trades: 30, note: "in-sample",
+      candidates: [
+        { target_r: 1.0, trades: 2, wins: 2, net_pnl: 0.35, gross_pnl: 1.0, win_rate: 1.0 },
+        { target_r: 1.5, trades: 2, wins: 2, net_pnl: 0.83, gross_pnl: 1.4, win_rate: 1.0 },
+        { target_r: 2.0, trades: 2, wins: 2, net_pnl: 1.31, gross_pnl: 1.9, win_rate: 1.0 },
+        { target_r: 2.5, trades: 2, wins: 2, net_pnl: 1.31, gross_pnl: 1.9, win_rate: 1.0 },
+      ],
+    }],
+  };
+
+  it("compares multiples and shows why it fell back", async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/v1/research/datasets") {
+        return Promise.resolve(response([{
+          dataset_id: "ds.api", symbol: "XAUUSD", timeframe: "5m", source: "csv", rows: 4536,
+          first_ts: null, last_ts: null, checksum: null,
+        }]));
+      }
+      if (url === "/api/v1/research/target-selection") return Promise.resolve(response(study));
+      throw new Error(`Unexpected request ${url}`);
+    });
+    render(<App />);
+    await screen.findByRole("option", { name: /ds\.api/ });
+    fireEvent.click(screen.getByRole("button", { name: /Compare targets/ }));
+
+    expect(await screen.findByText(/fallback \(Insufficient samples\)/i)).not.toBeNull();
+    expect(screen.getByText(/2 training trades/)).not.toBeNull();
+    expect(screen.getAllByText("1R").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("2.5R").length).toBeGreaterThan(0);
+  });
+
+  it("sends a UTC instant, never a naive local time", async () => {
+    fetchMock.mockImplementation((url: string, options?: RequestInit) => {
+      if (url === "/api/v1/research/datasets") {
+        return Promise.resolve(response([{
+          dataset_id: "ds.api", symbol: "XAUUSD", timeframe: "5m", source: "csv", rows: 4536,
+          first_ts: null, last_ts: null, checksum: null,
+        }]));
+      }
+      if (url === "/api/v1/research/target-selection") return Promise.resolve(response(study));
+      throw new Error(`Unexpected request ${url} ${options?.method ?? ""}`);
+    });
+    render(<App />);
+    await screen.findByRole("option", { name: /ds\.api/ });
+    fireEvent.click(screen.getByRole("button", { name: /Compare targets/ }));
+    await screen.findByText(/training trades/);
+
+    const call = fetchMock.mock.calls.find(([url]) => url === "/api/v1/research/target-selection");
+    const body = JSON.parse(String(call?.[1]?.body));
+    expect(body.training_end).toMatch(/\+00:00$/);
+  });
+});

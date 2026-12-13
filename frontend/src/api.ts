@@ -172,3 +172,41 @@ export function researchExportUrl(runId: string, kind: "export" | "csv"): string
   const path = `/research/runs/${encodeURIComponent(runId)}/${kind === "csv" ? "trades?format=csv" : "export"}`;
   return `${API_BASE}${path}`;
 }
+
+export interface TargetSelectionRow {
+  model: string;
+  target_r: number;
+  selected: boolean;
+  reason: string;
+  training_trades: number;
+  discarded_boundary: number;
+  min_training_trades: number;
+  note: string;
+  candidates: {
+    target_r: number;
+    trades: number;
+    wins: number;
+    net_pnl: number;
+    gross_pnl: number;
+    win_rate: number;
+  }[];
+}
+
+/** Compare 1R/1.5R/2R/2.5R per model. In-sample; nothing is persisted. */
+export function selectTargets(
+  input: {
+    instrument_id: string;
+    dataset_id: string | null;
+    use_fixture: boolean;
+    costs: { spread_price: number; slippage_price: number; fee_per_fill_usd: number };
+    training_end: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<{ training_end: string | null; models: TargetSelectionRow[] }> {
+  return requestJson("/research/target-selection", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+}

@@ -3,7 +3,10 @@ import {
   ArrowDownToLine, CirclePlay, Database, FlaskConical, ShieldAlert,
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
-import { createRun, getSessionRun, listResearchDatasets, researchExportUrl } from "../api";
+import {
+  createRun, getSessionRun, listResearchDatasets, researchExportUrl, selectTargets,
+} from "../api";
+import type { TargetSelectionRow } from "../api";
 import { humanize, number, percent, signed } from "../format";
 import type {
   DatasetSummary, SessionModel, SessionReport, SessionRunDetail, TradeRow,
@@ -60,6 +63,10 @@ export function SessionLab() {
   const [detail, setDetail] = useState<SessionRunDetail | null>(null);
   const [detailError, setDetailError] = useState("");
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [targets, setTargets] = useState<TargetSelectionRow[] | null>(null);
+  const [targetsError, setTargetsError] = useState("");
+  const [targetsBusy, setTargetsBusy] = useState(false);
+  const [trainingEnd, setTrainingEnd] = useState("2026-01-20T00:00");
   const runController = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -110,6 +117,33 @@ export function SessionLab() {
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  async function runTargetStudy() {
+    if (!canRun || targetsBusy) return;
+    setTargetsBusy(true);
+    setTargetsError("");
+    setTargets(null);
+    try {
+      const result = await selectTargets({
+        instrument_id: form.instrument,
+        dataset_id: form.useFixture ? null : form.datasetId,
+        use_fixture: form.useFixture,
+        costs: {
+          spread_price: Number(form.spread) || 0,
+          slippage_price: Number(form.slippage) || 0,
+          fee_per_fill_usd: Number(form.fee) || 0,
+        },
+        // datetime-local has no offset; the API requires an instant, and every
+        // research bound is UTC, so say so rather than letting the browser guess.
+        training_end: trainingEnd ? `${trainingEnd}:00+00:00` : null,
+      });
+      setTargets(result.models);
+    } catch (error) {
+      setTargetsError((error as Error).message);
+    } finally {
+      setTargetsBusy(false);
+    }
   }
 
   function toggleModel(model: SessionModel) {
@@ -306,7 +340,7 @@ export function SessionLab() {
 
         <section className="panel">
           <PanelHeader
-            eyebrow="SESSION LAB / 02"
+            eyebrow="SESSION LAB / 03"
             title="Result"
             action={
               selectedId ? (
@@ -336,6 +370,85 @@ export function SessionLab() {
           ) : null}
         </section>
       </div>
+
+      <div className="section-line">
+        <span><i /> TARGET STUDY <b>/ 04</b></span>
+        <span>IN-SAMPLE · HOLDOUT NEVER SIMULATED</span>
+      </div>
+        <section className="panel">
+          <PanelHeader
+            eyebrow="SESSION LAB / 04"
+            title="Target study"
+            action={<span className="panel-eyebrow">1R · 1.5R · 2R · 2.5R</span>}
+          />
+          <div className="target-study">
+            <p className="form-note">
+              Compares each target multiple by re-simulating the training bars. The holdout
+              is never simulated here. Below {targets?.[0]?.min_training_trades ?? 30} training
+              trades the 1.5R fallback is kept and flagged rather than guessed.
+            </p>
+            <div className="field-row">
+              <label className="field">
+                <span>Training ends (UTC)</span>
+                <input
+                  type="datetime-local"
+                  value={trainingEnd}
+                  onChange={(event) => setTrainingEnd(event.target.value)}
+                />
+              </label>
+              <button
+                className="button"
+                type="button"
+                onClick={runTargetStudy}
+                disabled={!canRun || targetsBusy}
+              >
+                {targetsBusy ? "Comparing…" : "Compare targets"}
+              </button>
+            </div>
+            {targetsError && <ErrorMessage>{targetsError}</ErrorMessage>}
+            <div className="target-study-grid">
+            {targets?.map((row) => (
+              <div key={row.model} className="target-row">
+                <div className="target-row-head">
+                  <strong>{humanize(row.model)}</strong>
+                  <span className={row.selected ? "positive" : ""}>
+                    {row.target_r}R ·{" "}
+                    {row.selected ? "selected" : `fallback (${humanize(row.reason)})`}
+                  </span>
+                </div>
+                <table className="compact-table">
+                  <thead>
+                    <tr>
+                      <th>Target</th><th className="num">Trades</th>
+                      <th className="num">Win rate</th><th className="num">Net</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {row.candidates.map((candidate) => (
+                      <tr
+                        key={candidate.target_r}
+                        className={
+                          row.selected && candidate.target_r === row.target_r ? "selected-row" : ""
+                        }
+                      >
+                        <td>{candidate.target_r}R</td>
+                        <td className="num">{candidate.trades}</td>
+                        <td className="num">{percent(candidate.win_rate)}</td>
+                        <td className={`num ${candidate.net_pnl >= 0 ? "positive" : "negative"}`}>
+                          {signed(candidate.net_pnl)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <small className="target-foot">
+                  {row.training_trades} training trades · {row.discarded_boundary} discarded at the cut
+                </small>
+              </div>
+            ))}
+            </div>
+          </div>
+        </section>
     </>
   );
 }
