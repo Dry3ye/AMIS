@@ -54,6 +54,39 @@ _RESEARCH_INSTRUMENTS: dict[str, InstrumentSpec] = {
     ),
 }
 
+# Futures proxies are registered as *reference instruments*, not as research
+# markets. They exist so a provider symbol can be mapped and validated (a free
+# feed offers YM/NQ far more readily than a cash CFD), but they must never be
+# simulated as if they were the cash instrument: they have their own roll
+# schedule, session breaks and contract multiplier. Keeping them in a separate
+# registry is what makes that distinction mechanical rather than a convention.
+_FUTURES_PROXIES: dict[str, InstrumentSpec] = {
+    "US30_FUT": InstrumentSpec(
+        canonical_id="US30_FUT",
+        product_type="index_future",
+        venue="CBOT",
+        base_currency="USD",
+        quote_currency="USD",
+        tick_size=1.0,
+        quantity_step=1.0,
+        multiplier=5.0,
+        session="24x5",
+        expiry="quarterly",
+    ),
+    "US100_FUT": InstrumentSpec(
+        canonical_id="US100_FUT",
+        product_type="index_future",
+        venue="CME",
+        base_currency="USD",
+        quote_currency="USD",
+        tick_size=0.25,
+        quantity_step=1.0,
+        multiplier=20.0,
+        session="24x5",
+        expiry="quarterly",
+    ),
+}
+
 MINIMUM_QUANTITY: dict[str, float] = {"XAUUSD": 0.01, "US30": 0.01, "US100": 0.01}
 
 
@@ -83,6 +116,34 @@ def research_mapping(
     )
 
 
+def futures_proxy(instrument_id: str) -> InstrumentSpec:
+    """Return the spec of a registered futures proxy (reference data only)."""
+    try:
+        return _FUTURES_PROXIES[instrument_id]
+    except KeyError as exc:
+        raise ValidationError(
+            f"'{instrument_id}' is not a registered futures proxy; "
+            f"expected one of {', '.join(sorted(_FUTURES_PROXIES))}"
+        ) from exc
+
+
+def futures_proxies() -> dict[str, InstrumentSpec]:
+    """All registered futures proxies (defensive copy)."""
+    return {key: replace(spec) for key, spec in _FUTURES_PROXIES.items()}
+
+
+def reference_instrument(instrument_id: str) -> InstrumentSpec:
+    """A spec for either a research market or a futures proxy, for provider mapping.
+
+    Simulation paths must call :func:`research_instrument` instead: this lookup
+    intentionally accepts proxies so downloads can be validated, and would let a
+    proxy reach a backtest if it were used there.
+    """
+    if instrument_id in _RESEARCH_INSTRUMENTS:
+        return _RESEARCH_INSTRUMENTS[instrument_id]
+    return futures_proxy(instrument_id)
+
+
 def minimum_quantity(instrument_id: str) -> float:
     """Minimum tradable quantity for a research instrument."""
     research_instrument(instrument_id)
@@ -91,6 +152,9 @@ def minimum_quantity(instrument_id: str) -> float:
 
 __all__ = [
     "SUPPORTED_QUOTE_CURRENCY",
+    "futures_proxies",
+    "futures_proxy",
+    "reference_instrument",
     "minimum_quantity",
     "research_instrument",
     "research_instruments",

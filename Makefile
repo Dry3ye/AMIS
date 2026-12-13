@@ -5,7 +5,7 @@ VENV ?= $(CURDIR)/.venv
 PY := $(VENV)/bin/python
 UV := $(VENV)/bin/uv
 
-.PHONY: install test test-backend test-frontend lint typecheck build dist check check-lock lock dev-api dev-web demo-session
+.PHONY: install test test-backend test-frontend lint typecheck build dist check check-lock check-contracts lock dev-api dev-web demo-session
 
 install:
 	$(PYTHON) -m venv "$(VENV)"
@@ -34,7 +34,16 @@ build:
 dist:
 	cd backend && "$(PY)" -m build
 
-check: check-lock lint typecheck test build
+check: check-lock check-contracts lint typecheck test build
+
+# The frontend's generated API contract must match the live OpenAPI schema.
+# A stale contract means a server-side rename that TypeScript cannot see.
+check-contracts:
+	"$(PY)" scripts/gen_api_contracts.py --check
+
+# Regenerate frontend/src/contracts.ts after any API shape change.
+contracts:
+	"$(PY)" scripts/gen_api_contracts.py
 
 check-lock:
 	@set -eu; cd backend; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \

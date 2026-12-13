@@ -63,7 +63,7 @@ curl -s 'http://127.0.0.1:8000/api/v1/research/sessions?reference=2026-01-05'
 
 ## 2. Sample run and its numbers
 
-**Run id `run.4a11935566f6`** — fixture, XAUUSD, 4 536 M5 bars, 27 weekdays
+**Run id `run.e2b88cd4deb7`** — fixture, XAUUSD, 4 536 M5 bars, 27 weekdays
 (2026-01-05 → 2026-02-10), spread 0.30, slippage 0.05/side, fee 0.05/fill.
 
 | Metric | Value |

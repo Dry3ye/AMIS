@@ -8,6 +8,78 @@ Status legend: `done` = verified by a test or a command whose output is quoted;
 
 ---
 
+## 2026-12-13 — M5: data infrastructure, research protocol, AI tooling
+
+Predecessor: the M0–M4 handoff. This entry covers the four objectives in the
+follow-up brief. Full evidence: `Documentation/M5-Handoff.md`.
+
+### Startpoint correction
+
+M0–M4 worked without the ATOS Constitution, ADRs 005–008 or the overhaul brief,
+which were absent from the workspace. They are now present and were read in
+full. `Documentation/Reconciliation-2026-12-13.md` records the result: five
+compliant areas (determinism/replay, typed events, forward migrations, no broker
+authority in the model path, cost-aware manifests) and five real gaps (no
+hypothesis enforcement, no explore/confirm separation, no trial ledger, no
+provider infrastructure, no background jobs). M5 closes the last four; the first
+is closed by `domain/research_protocol.py` plus a test asserting every
+implemented model has a pre-registered hypothesis.
+
+### Delivered
+
+| Commit | Delivered |
+|---|---|
+| `a05d59b` | Reconciliation + M5 design note (documentation before code) |
+| `bfd4dd0` | Provider adapters, M1 aggregation, provenance, hypotheses |
+| `3b8d40e` | Evaluation, optimisation, walk-forward, Monte Carlo, sensitivity |
+| `d8751aa` | Campaigns, jobs, budgets, AI tool registry, 10 API routes |
+| `94635be` | Generated API contracts, target selection with real samples |
+| `b69a10a` | Data verification, Pine parity harness, research CLI |
+
+### Numbers
+
+788 backend tests (was 490), 50 frontend, 92% coverage (was 91%), ruff and mypy
+clean, `make check` green end to end.
+
+### The defects that changed behaviour
+
+1. **Anchored walk-forward folds looped forever** — the training window grew by
+   zero each iteration. A test timeout found it; fixing it took the module's
+   tests from 40 s to 0.19 s.
+2. **A synthetic dataset could be promoted to `verified` by comparing it with
+   itself** — the strongest-looking possible match and the weakest possible
+   evidence. Guards now run before the comparison.
+3. **`/jobs/resumable` was shadowed by `/jobs/{job_id}`** — static routes must
+   precede parameterised ones.
+4. **A repository method named `list` shadowed the builtin type.**
+5. **The run payload was untyped**, so the generated contract described nothing
+   for the endpoint the UI reads.
+
+### What the analysis says about the fixture
+
+Honest numbers, because a fixture proves software, not edge: expectancy is
+−0.112 R with a 95% interval of [−0.82, +0.47] — it does not establish anything.
+Every reordering of the ten trades loses money (shuffle P(loss) = 1.0). The edge
+reaches zero at 0.775× costs, i.e. it is already negative at the base cost
+model. None of this is a finding about markets; it is the pipeline reporting on
+a synthetic series.
+
+### Run id change and why it matters
+
+The dataset spec gained `origin` (synthetic/imported/verified), which feeds the
+manifest hash, so the demo run id moved from `run.4a11935566f6` to
+`run.e2b88cd4deb7`. The fixture checksum `da19ad99…` and every financial figure
+are unchanged — that is the check that the new field perturbed no result.
+
+### Still blocked
+
+**Signal-level Pine parity.** The brief references a Pine package; no `.pine`
+file is in the repository. A harness, a diff classifier and a nine-item list of
+the specific unknowns are delivered; a parity claim is not, and must not be made
+until the reference is supplied.
+
+---
+
 ## 2026-12-13 — API, web screens, target study, atomic persistence
 
 Commits `5e07a9e`, `b3f96d1`, `5e618bd`, `b79101d`, `85c014d`, plus the handoff pack.
@@ -27,7 +99,7 @@ Commits `5e07a9e`, `b3f96d1`, `5e618bd`, `b79101d`, `85c014d`, plus the handoff 
 
 * `make check` passes end to end: **485 backend**, **48 frontend**, build ok.
 * Coverage **91 %** (5 328 statements, 460 missed), floor 80 %.
-* `make demo-session` → `run.4a11935566f6`: net −1.12284, 10 trades, coverage 0.185185.
+* `make demo-session` → `run.e2b88cd4deb7`: net −1.12284, 10 trades, coverage 0.185185.
 * Target study on the fixture: every model reports `insufficient_samples` (4/2/6 training
   trades) and keeps 1.5R. That is the correct answer for this sample size.
 * Screenshots captured in headless Chromium with 0 console errors.
@@ -89,7 +161,7 @@ python -m atos.cli session export run.2ecc0dab095d --output-dir ./exports --db-p
 ### Verified numbers
 
 * Backend: **438 tests pass**, coverage **91 %** (4 950 statements, 439 missed).
-* `make demo-session`: 4 536 bars → `run.4a11935566f6`, 10 trades,
+* `make demo-session`: 4 536 bars → `run.e2b88cd4deb7`, 10 trades,
   gross 3.87716 / costs 5.00 / **net −1.12284**, win rate 0.7, expectancy R 0.274591,
   coverage 0.185185 (London 7/27, NY 3/27).
 * `data import` → `session backtest` → `session export` on the same CSV:

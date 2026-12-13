@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from atos import __version__
 from atos.api import journal_router
 from atos.api import router as api_router
+from atos.api.campaign_routes import router as campaign_router
 from atos.api.deps import SettingsDep, get_settings
 from atos.api.errors import install_error_handlers
 from atos.api.mt5_demo_routes import router as mt5_demo_router
@@ -58,6 +59,7 @@ app.include_router(api_router)
 app.include_router(journal_router)
 app.include_router(mt5_demo_router)
 app.include_router(research_router)
+app.include_router(campaign_router)
 
 
 @app.get("/api/health", response_model=HealthResponse, include_in_schema=False, deprecated=True)
