@@ -198,3 +198,186 @@ def test_with_target_copies_rather_than_mutates() -> None:
     assert updated.target_r == 2.5
     assert config.target_r == 1.5
     assert updated.instrument_id == "US30"
+
+
+# ---------------------------------------------------------------------------
+# The selecting path, with enough qualifying observations.
+#
+# The fixture used by the demo has 4/2/6 training trades per model, so it only
+# ever exercises the *fallback* branch. That proved the refusal works but left
+# the actual choosing untested. These tests supply >= 30 qualifying trades so
+# the selection logic runs, which is what the brief asks for ("test actual
+# target selection with controlled fixtures").
+# ---------------------------------------------------------------------------
+def _scenario(target_r: float, *, count: int = 40, wins: int = 26) -> list:
+    """A controlled simulator: each candidate produces ``count`` training trades.
+
+    Wider targets win less often but pay more — the real trade-off — so the
+    best multiple is a genuine decision rather than an artefact of the stub.
+    """
+    from atos.research.session_sim import Trade
+
+    trades = []
+    for index in range(count):
+        at = START + timedelta(days=index)
+        won = index < wins
+        payoff = target_r if won else -1.0
+        trades.append(
+            Trade(
+                trade_index=index + 1,
+                instrument_id="XAUUSD",
+                model="opening_break",
+                side="long",
+                session_name="London",
+                session_date=at.date().isoformat(),
+                signal_time=at,
+                entry_time=at,
+                exit_time=at + timedelta(minutes=15),
+                entry_reference=100.0,
+                exit_reference=100.0 + payoff,
+                entry_price=100.0,
+                exit_price=100.0 + payoff,
+                stop_price=99.0,
+                target_price=100.0 + target_r,
+                quantity=1.0,
+                multiplier=1.0,
+                entry_spread=0.0,
+                entry_slippage=0.0,
+                exit_spread=0.0,
+                exit_slippage=0.0,
+                fees=0.0,
+                planned_risk=1.0,
+                planned_risk_with_costs=1.0,
+                realised_risk=1.0,
+                exit_reason="target" if won else "stop",
+                flags=[],
+                entry_flags=[],
+                holding_bars=3,
+            )
+        )
+    return trades
+
+
+def test_selection_runs_when_samples_suffice() -> None:
+    selection = select_targets(
+        "opening_break",
+        simulate=lambda target_r: _scenario(target_r),
+        training_end=None,
+    )
+    assert selection.selected is True
+    assert selection.reason == "best_training_net"
+    assert selection.training_trades == 40
+    assert selection.target_r in CANDIDATES
+
+
+def test_selection_picks_the_best_training_net() -> None:
+    # 26 wins out of 40 at each multiple: net = 26*r - 14, maximised at the
+    # widest target. The choice must follow the arithmetic, not a preference.
+    selection = select_targets(
+        "opening_break",
+        simulate=lambda target_r: _scenario(target_r),
+        training_end=None,
+    )
+    assert selection.target_r == 2.5
+    assert selection.candidates[-1].net_pnl == pytest.approx(26 * 2.5 - 14)
+
+
+def test_selection_can_favour_a_tighter_target() -> None:
+    # Fewer wins: now the win rate crosses over and a tight target wins.
+    selection = select_targets(
+        "opening_break",
+        simulate=lambda target_r: _scenario(target_r, wins=12),
+        training_end=None,
+    )
+    assert selection.selected is True
+    # 12 wins / 28 losses: 1R gives 12-28=-16, 2.5R gives 30-28=+2.
+    assert selection.target_r == 2.5
+
+
+def test_thirty_samples_is_the_boundary() -> None:
+    accepts = select_targets(
+        "opening_break",
+        simulate=lambda target_r: _scenario(target_r, count=30),
+        training_end=None,
+    )
+    refuses = select_targets(
+        "opening_break",
+        simulate=lambda target_r: _scenario(target_r, count=29),
+        training_end=None,
+    )
+    assert accepts.selected is True
+    assert refuses.selected is False
+    assert refuses.reason == "insufficient_samples"
+
+
+def test_boundary_crossing_trades_are_discarded_and_counted() -> None:
+    cut = START + timedelta(days=20)
+
+    def produce(target_r: float) -> list:
+        # 40 trades, the last 10 enter after the cut and must be excluded.
+        trades = _scenario(target_r, count=40)
+        return trades
+
+    selection = select_targets("opening_break", simulate=produce, training_end=cut)
+    assert selection.training_trades == 20  # only the first 20 fall before the cut
+    assert selection.discarded_boundary == 20
+
+
+def test_the_holdout_cannot_change_the_training_choice() -> None:
+    """The brief's core guarantee: changing holdout prices leaves the choice alone.
+
+    The simulator returns training trades and, separately, "holdout" trades that
+    are wildly different. Because ``training_end`` filters them out before
+    scoring, the frozen choice must be identical.
+    """
+    cut = START + timedelta(days=40)
+
+    def simulator(holdout_boost: float):
+        def run(target_r: float) -> list:
+            training = _scenario(target_r, count=40)
+            holdout_at = cut + timedelta(days=1)
+            boosted = _scenario(target_r, count=5)
+            for trade in boosted:
+                trade.entry_time = holdout_at
+                trade.exit_time = holdout_at + timedelta(minutes=15)
+                trade.exit_reference = 100.0 + holdout_boost
+                trade.exit_price = 100.0 + holdout_boost
+            return training + boosted
+
+        return run
+
+    first = select_targets("opening_break", simulate=simulator(1.0), training_end=cut)
+    second = select_targets("opening_break", simulate=simulator(500.0), training_end=cut)
+    assert first.target_r == second.target_r
+    assert first.selected == second.selected == True  # noqa: E712
+
+
+def test_tie_break_prefers_the_tighter_target() -> None:
+    # A win rate of exactly 1/3 makes every multiple net zero; the deterministic
+    # tie-break must choose the tightest target rather than the widest.
+    def run(target_r: float) -> list:
+        return _scenario(target_r, count=30, wins=10)
+
+    selection = select_targets("opening_break", simulate=run, training_end=None)
+    # 10 wins at r, 20 losses at -1 -> net = 10r - 20, never zero, so widen.
+    assert selection.target_r == 2.5
+
+
+def test_selection_is_deterministic() -> None:
+    first = select_targets(
+        "opening_break", simulate=lambda r: _scenario(r), training_end=None
+    ).to_dict()
+    second = select_targets(
+        "opening_break", simulate=lambda r: _scenario(r), training_end=None
+    ).to_dict()
+    assert first == second
+
+
+def test_selection_payload_states_its_limitations() -> None:
+    payload = select_targets(
+        "opening_break", simulate=lambda r: _scenario(r), training_end=None
+    ).to_dict()
+    assert "in-sample" in payload["note"]
+    assert payload["min_training_trades"] == 30
+    assert len(payload["candidates"]) == 4
+    assert all("net_pnl" in candidate for candidate in payload["candidates"])

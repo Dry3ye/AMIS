@@ -160,6 +160,85 @@ class DatasetSummary(BaseModel):
     checksum: str | None = None
 
 
+class TradeRow(BaseModel):
+    """One closed trade as stored, with every cost component separate.
+
+    Typed on purpose: the UI reads these names, and the generated frontend
+    contract (scripts/gen_api_contracts.py) can only pin what OpenAPI declares.
+    An untyped dict here silently removed the whole ledger from the contract.
+    """
+
+    trade_index: int
+    instrument_id: str
+    model: str
+    side: str
+    session_name: str
+    session_date: str
+    signal_time: str
+    entry_time: str
+    exit_time: str
+    entry_price: float
+    exit_price: float
+    stop_price: float
+    target_price: float | None = None
+    quantity: float
+    multiplier: float
+    gross_pnl: float
+    spread_cost: float
+    slippage_cost: float
+    fees: float
+    net_pnl: float
+    planned_risk: float
+    realised_risk: float
+    net_r: float | None = None
+    exit_reason: str
+    flags: list[str] = Field(default_factory=list)
+    holding_bars: int
+
+
+class SessionRow(BaseModel):
+    """One session-day outcome in the ledger."""
+
+    session_name: str
+    session_date: str
+    status: str
+    reason: str | None = None
+    trade_index: int | None = None
+
+
+class RunManifest(BaseModel):
+    """Provenance for a run; the inner manifest is free-form by design.
+
+    The wrapper fields are typed because they are always present, while
+    ``manifest`` stays a dict: it is a versioned document whose shape is allowed
+    to grow without breaking clients that read the keys they know.
+    """
+
+    run_id: str
+    config_hash: str | None = None
+    manifest: dict[str, Any] | None = None
+    created_at: str | None = None
+
+
+class RunReport(BaseModel):
+    """The persisted report wrapper. ``report`` is a versioned document."""
+
+    run_id: str
+    status: str | None = None
+    report: dict[str, Any]
+    created_at: str | None = None
+
+
+class RunDetail(BaseModel):
+    """Everything one run produced, in the order the UI renders it."""
+
+    run_id: str
+    manifest: dict[str, Any] | None = None
+    report: dict[str, Any] | None = None
+    trades: list[TradeRow] = Field(default_factory=list)
+    sessions: list[SessionRow] = Field(default_factory=list)
+
+
 # --------------------------------------------------------------------------- #
 # Datasets
 # --------------------------------------------------------------------------- #
@@ -402,7 +481,7 @@ def list_runs(
     return [RunSummary(**dict(row)) for row in rows]
 
 
-@router.get("/runs/{run_id}", tags=["research"])
+@router.get("/runs/{run_id}", response_model=RunDetail, tags=["research"])
 def get_run(run_id: str, db_path: DbPathDep) -> dict[str, Any]:
     """Manifest, report and both ledgers for one run."""
     migrate(db_path)
@@ -420,16 +499,16 @@ def get_run(run_id: str, db_path: DbPathDep) -> dict[str, Any]:
     }
 
 
-@router.get("/runs/{run_id}/report", tags=["research"])
-def get_report(run_id: str, db_path: DbPathDep) -> dict[str, Any]:
+@router.get("/runs/{run_id}/report", response_model=RunReport, tags=["research"])
+def get_report(run_id: str, db_path: DbPathDep) -> RunReport:
     migrate(db_path)
-    return _require(repository(db_path), run_id, "report")  # type: ignore[no-any-return]
+    return RunReport(**_require(repository(db_path), run_id, "report"))
 
 
-@router.get("/runs/{run_id}/manifest", tags=["research"])
-def get_manifest(run_id: str, db_path: DbPathDep) -> dict[str, Any]:
+@router.get("/runs/{run_id}/manifest", response_model=RunManifest, tags=["research"])
+def get_manifest(run_id: str, db_path: DbPathDep) -> RunManifest:
     migrate(db_path)
-    return _require(repository(db_path), run_id, "manifest")  # type: ignore[no-any-return]
+    return RunManifest(**_require(repository(db_path), run_id, "manifest"))
 
 
 @router.get(
