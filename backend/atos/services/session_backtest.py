@@ -516,10 +516,16 @@ class SessionRunService:
         report["dataset_checksum"] = spec.get("source_checksum")
         report["quote_currency"] = spec.get("quote_currency", "USD")
         report["open_position"] = simulation.open_position
+        # One transaction for the whole result. Writing the ledger first and the
+        # report last left orphaned trades (and sessions) behind if the report
+        # write failed, so a "failed" run could still be exported.
         store = ResearchRunRepository(self.db_path)
-        store.save_trades(run_id, [trade.to_dict() for trade in simulation.trades])
-        store.save_sessions(run_id, session_ledger)
-        store.save_report(run_id, status, report)
+        with managed_connection(self.db_path) as conn:
+            store.save_trades(
+                run_id, [trade.to_dict() for trade in simulation.trades], connection=conn
+            )
+            store.save_sessions(run_id, session_ledger, connection=conn)
+            store.save_report(run_id, status, report, connection=conn)
         return SessionRunResult(
             run_id=run_id,
             status=status,

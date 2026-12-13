@@ -74,49 +74,69 @@ class ResearchRunRepository:
         }
 
     # ---- trades ---------------------------------------------------------
-    def save_trades(self, run_id: str, trades: list[dict[str, Any]]) -> None:
+    def save_trades(
+        self,
+        run_id: str,
+        trades: list[dict[str, Any]],
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> None:
+        """Insert the trade ledger, optionally inside the caller's transaction.
+
+        The connection parameter exists so a run can write trades, sessions and
+        the report atomically: a failure between them must not leave a ledger for
+        a run that never completed.
+        """
+        if connection is not None:
+            self._save_trades(connection, run_id, trades)
+            return
         with managed_connection(self.db_path) as conn:
-            conn.execute("DELETE FROM run_trades WHERE run_id = ?", (run_id,))
-            for index, trade in enumerate(trades):
-                conn.execute(
-                    "INSERT INTO run_trades (run_id, trade_index, instrument_id, model, side, "
-                    "session_name, session_date, signal_time, entry_time, exit_time, entry_price, "
-                    "exit_price, stop_price, target_price, quantity, multiplier, gross_pnl, "
-                    "spread_cost, slippage_cost, fees, net_pnl, planned_risk, realised_risk, "
-                    "net_r, exit_reason, flags, holding_bars, trade) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                    "?, ?, ?, ?, ?, ?)",
-                    (
-                        run_id,
-                        index,
-                        trade["instrument_id"],
-                        trade["model"],
-                        trade["side"],
-                        trade["session_name"],
-                        trade["session_date"],
-                        trade["signal_time"],
-                        trade["entry_time"],
-                        trade["exit_time"],
-                        trade["entry_price"],
-                        trade["exit_price"],
-                        trade["stop_price"],
-                        trade.get("target_price"),
-                        trade["quantity"],
-                        trade["multiplier"],
-                        trade["gross_pnl"],
-                        trade["spread_cost"],
-                        trade["slippage_cost"],
-                        trade["fees"],
-                        trade["net_pnl"],
-                        trade["planned_risk"],
-                        trade["realised_risk"],
-                        trade.get("net_r"),
-                        trade["exit_reason"],
-                        json.dumps(trade.get("flags", [])),
-                        trade["holding_bars"],
-                        json.dumps(trade, sort_keys=True),
-                    ),
-                )
+            self._save_trades(conn, run_id, trades)
+
+    def _save_trades(
+        self, conn: sqlite3.Connection, run_id: str, trades: list[dict[str, Any]]
+    ) -> None:
+        conn.execute("DELETE FROM run_trades WHERE run_id = ?", (run_id,))
+        for index, trade in enumerate(trades):
+            conn.execute(
+                "INSERT INTO run_trades (run_id, trade_index, instrument_id, model, side, "
+                "session_name, session_date, signal_time, entry_time, exit_time, entry_price, "
+                "exit_price, stop_price, target_price, quantity, multiplier, gross_pnl, "
+                "spread_cost, slippage_cost, fees, net_pnl, planned_risk, realised_risk, "
+                "net_r, exit_reason, flags, holding_bars, trade) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                "?, ?, ?, ?, ?, ?)",
+                (
+                    run_id,
+                    index,
+                    trade["instrument_id"],
+                    trade["model"],
+                    trade["side"],
+                    trade["session_name"],
+                    trade["session_date"],
+                    trade["signal_time"],
+                    trade["entry_time"],
+                    trade["exit_time"],
+                    trade["entry_price"],
+                    trade["exit_price"],
+                    trade["stop_price"],
+                    trade.get("target_price"),
+                    trade["quantity"],
+                    trade["multiplier"],
+                    trade["gross_pnl"],
+                    trade["spread_cost"],
+                    trade["slippage_cost"],
+                    trade["fees"],
+                    trade["net_pnl"],
+                    trade["planned_risk"],
+                    trade["realised_risk"],
+                    trade.get("net_r"),
+                    trade["exit_reason"],
+                    json.dumps(trade.get("flags", [])),
+                    trade["holding_bars"],
+                    json.dumps(trade, sort_keys=True),
+                ),
+            )
 
     def list_trades(self, run_id: str) -> list[dict[str, Any]]:
         with managed_connection(self.db_path, row_factory=sqlite3.Row) as conn:
@@ -126,22 +146,36 @@ class ResearchRunRepository:
         return [json.loads(row["trade"]) for row in rows]
 
     # ---- sessions -------------------------------------------------------
-    def save_sessions(self, run_id: str, sessions: list[dict[str, Any]]) -> None:
+    def save_sessions(
+        self,
+        run_id: str,
+        sessions: list[dict[str, Any]],
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> None:
+        if connection is not None:
+            self._save_sessions(connection, run_id, sessions)
+            return
         with managed_connection(self.db_path) as conn:
-            conn.execute("DELETE FROM run_sessions WHERE run_id = ?", (run_id,))
-            for session in sessions:
-                conn.execute(
-                    "INSERT INTO run_sessions (run_id, session_name, session_date, status, reason, "
-                    "trade_index) VALUES (?, ?, ?, ?, ?, ?)",
-                    (
-                        run_id,
-                        session["session_name"],
-                        session["session_date"],
-                        session["status"],
-                        session.get("reason"),
-                        session.get("trade_index"),
-                    ),
-                )
+            self._save_sessions(conn, run_id, sessions)
+
+    def _save_sessions(
+        self, conn: sqlite3.Connection, run_id: str, sessions: list[dict[str, Any]]
+    ) -> None:
+        conn.execute("DELETE FROM run_sessions WHERE run_id = ?", (run_id,))
+        for session in sessions:
+            conn.execute(
+                "INSERT INTO run_sessions (run_id, session_name, session_date, status, reason, "
+                "trade_index) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    run_id,
+                    session["session_name"],
+                    session["session_date"],
+                    session["status"],
+                    session.get("reason"),
+                    session.get("trade_index"),
+                ),
+            )
 
     def list_sessions(self, run_id: str) -> list[dict[str, Any]]:
         with managed_connection(self.db_path, row_factory=sqlite3.Row) as conn:
@@ -152,13 +186,32 @@ class ResearchRunRepository:
         return [dict(row) for row in rows]
 
     # ---- report ---------------------------------------------------------
-    def save_report(self, run_id: str, status: str, report: dict[str, Any]) -> None:
+    def save_report(
+        self,
+        run_id: str,
+        status: str,
+        report: dict[str, Any],
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> None:
+        if connection is not None:
+            self._save_report(connection, run_id, status, report)
+            return
         with managed_connection(self.db_path) as conn:
-            conn.execute(
-                "INSERT OR REPLACE INTO run_reports (run_id, status, report, created_at) "
-                "VALUES (?, ?, ?, datetime('now'))",
-                (run_id, status, json.dumps(report, sort_keys=True)),
-            )
+            self._save_report(conn, run_id, status, report)
+
+    def _save_report(
+        self,
+        conn: sqlite3.Connection,
+        run_id: str,
+        status: str,
+        report: dict[str, Any],
+    ) -> None:
+        conn.execute(
+            "INSERT OR REPLACE INTO run_reports (run_id, status, report, created_at) "
+            "VALUES (?, ?, ?, datetime('now'))",
+            (run_id, status, json.dumps(report, sort_keys=True)),
+        )
 
     def get_report(self, run_id: str) -> dict[str, Any] | None:
         with managed_connection(self.db_path, row_factory=sqlite3.Row) as conn:

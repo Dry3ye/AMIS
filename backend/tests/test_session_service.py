@@ -271,3 +271,38 @@ def test_target_selection_rejects_a_cut_outside_the_window(service: SessionRunSe
     # instead of a bare "no bars".
     with pytest.raises(ValidationError, match="training window contains no bars.*2026-01-05"):
         service.select_targets(_request(training_end=datetime(2020, 1, 1, tzinfo=UTC)))
+
+
+# ---------------------------------------------------------------------------
+# Failure handling
+# ---------------------------------------------------------------------------
+
+
+def test_a_failed_report_write_marks_the_run_failed(tmp_path: Path) -> None:
+    """A crash mid-run must never leave a 'running' row or a half-written report."""
+    from unittest.mock import patch
+
+    db = tmp_path / "fail.db"
+    service = SessionRunService(db)
+    with patch(
+        "atos.db.spec_repository.ResearchRunRepository.save_report",
+        side_effect=RuntimeError("disk full"),
+    ), pytest.raises(RuntimeError, match="disk full"):
+        service.run(_request())
+
+    rows = RunRepository(db).list()
+    assert len(rows) == 1
+    assert rows[0]["status"] == "failed"
+    assert "disk full" in json.dumps(rows[0]["metadata"])
+    # No report was persisted, and no trade ledger leaked out.
+    stored = ResearchRunRepository(db)
+    assert stored.get_report(rows[0]["run_id"]) is None
+    assert stored.list_trades(rows[0]["run_id"]) == []
+
+
+def test_a_run_that_raises_before_the_row_exists_persists_nothing(tmp_path: Path) -> None:
+    db = tmp_path / "early.db"
+    service = SessionRunService(db)
+    with pytest.raises(ValidationError):
+        service.run(_request(dataset_id="ds.missing"))
+    assert RunRepository(db).list() == []
