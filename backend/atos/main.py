@@ -18,6 +18,7 @@ from atos.api.campaign_routes import router as campaign_router
 from atos.api.deps import SettingsDep, get_settings
 from atos.api.discovery import router as discovery_router
 from atos.api.errors import install_error_handlers
+from atos.api.forward import router as forward_router
 from atos.api.history import router as history_router
 from atos.api.ideas import router as ideas_router
 from atos.api.intelligence import router as intelligence_router
@@ -73,6 +74,7 @@ app.include_router(studio_router)
 app.include_router(history_router)
 app.include_router(ideas_router)
 app.include_router(discovery_router)
+app.include_router(forward_router)
 
 
 @app.get("/api/health", response_model=HealthResponse, include_in_schema=False, deprecated=True)

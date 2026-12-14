@@ -11,6 +11,7 @@ import { Mt5Demo } from "./pages/Mt5Demo";
 import { Intelligence } from "./pages/Intelligence";
 import { Studio } from "./pages/Studio";
 import { Discovery } from "./pages/Discovery";
+import { Forward } from "./pages/Forward";
 import { SessionLab } from "./pages/SessionLab";
 import { Data } from "./pages/Data";
 import { NotFound } from "./pages/NotFound";
@@ -26,6 +27,7 @@ export default function App() {
           <Route path="/intelligence" element={<Intelligence />} />
           <Route path="/studio" element={<Studio />} />
           <Route path="/discovery" element={<Discovery />} />
+          <Route path="/forward" element={<Forward />} />
           <Route path="/session-lab" element={<SessionLab />} />
           <Route path="/data" element={<Data />} />
           <Route path="/runs" element={<Runs />} />

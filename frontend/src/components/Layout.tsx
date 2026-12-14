@@ -9,6 +9,7 @@ const navigation = [
   { to: "/intelligence", label: "Intelligence", icon: MessagesSquare },
   { to: "/studio", label: "Strategy Studio", icon: Layers3 },
   { to: "/discovery", label: "Discovery Lab", icon: Activity },
+  { to: "/forward", label: "Forward Lab", icon: Radio },
   { to: "/session-lab", label: "Session Lab", icon: FlaskConical },
   { to: "/backtest", label: "Backtest", icon: FlaskConical },
   { to: "/runs", label: "Run History", icon: History },
