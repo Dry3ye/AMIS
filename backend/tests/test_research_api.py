@@ -128,7 +128,7 @@ def test_unknown_instrument_is_a_validation_error(client) -> None:
     payload = {
         "dataset_id": "ds.x",
         "filename": "x.csv",
-        "instrument_id": "EURUSD",
+        "instrument_id": "UNKNOWN",
         "content": "timestamp,open,high,low,close\n",
     }
     response = client.post(f"{API}/datasets", json=payload)

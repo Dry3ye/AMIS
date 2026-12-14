@@ -120,7 +120,7 @@ describe("research dashboard", () => {
     await screen.findByRole("link", { name: "run.latest" });
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
-    fireEvent.click(screen.getByRole("link", { name: "Backtest" }));
+    fireEvent.click(screen.getByRole("link", { name: "Pairs backtest" }));
     expect(screen.getByRole("heading", { name: "Run Backtest" })).not.toBeNull();
   });
 
@@ -147,7 +147,7 @@ describe("research dashboard", () => {
       return new Promise(() => {});
     });
     render(<App />);
-    fireEvent.click(screen.getByRole("link", { name: "Backtest" }));
+    fireEvent.click(screen.getByRole("link", { name: "Pairs backtest" }));
     expect(signals).toHaveLength(3);
     expect(signals.every((signal) => signal.aborted)).toBe(true);
   });

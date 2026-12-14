@@ -512,6 +512,14 @@ export const API_ENDPOINTS: EndpointContract[] = [
     response: null,
   },
   {
+    path: "/api/v1/studio/candles/{run_id}",
+    method: "GET",
+    operationId: "candles_api_v1_studio_candles__run_id__get",
+    successStatus: "200",
+    request: null,
+    response: null,
+  },
+  {
     path: "/api/v1/studio/rules",
     method: "GET",
     operationId: "library_api_v1_studio_rules_get",
@@ -532,7 +540,7 @@ export const API_ENDPOINTS: EndpointContract[] = [
     method: "POST",
     operationId: "trial_api_v1_studio_trial_post",
     successStatus: "200",
-    request: "Trial",
+    request: "Study",
     response: null,
   },
 ];
@@ -860,13 +868,19 @@ export const API_COMPONENTS: ComponentContract[] = [
     name: "Start",
     kind: "object",
     required: ["dataset_id", "provider", "rule_id"],
-    properties: {"dataset_id": "string", "fee_per_fill_usd": "number", "folds": "integer", "provider": "string", "rule_id": "string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
+    properties: {"dataset_id": "string", "fee_per_fill_usd": "number", "folds": "integer", "provider": "string", "risk_usd": "null|number", "rule_id": "string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
   },
   {
     name: "StrategyInfo",
     kind: "object",
     required: ["description", "name", "parameters", "version"],
     properties: {"description": "string", "name": "string", "parameters": "object", "version": "string"} as Record<string, string>,
+  },
+  {
+    name: "Study",
+    kind: "object",
+    required: ["rule_id"],
+    properties: {"dataset_id": "null|string", "fee_per_fill_usd": "number", "first_day": "null|string", "last_day": "null|string", "risk_usd": "null|number", "rule_id": "string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
   },
   {
     name: "TargetSelectionInput",
@@ -879,12 +893,6 @@ export const API_COMPONENTS: ComponentContract[] = [
     kind: "object",
     required: ["entry_price", "entry_time", "exit_price", "exit_reason", "exit_time", "fees", "gross_pnl", "holding_bars", "instrument_id", "model", "multiplier", "net_pnl", "planned_risk", "quantity", "realised_risk", "session_date", "session_name", "side", "signal_time", "slippage_cost", "spread_cost", "stop_price", "trade_index"],
     properties: {"entry_price": "number", "entry_time": "string", "exit_price": "number", "exit_reason": "string", "exit_time": "string", "fees": "number", "flags": "array<string>", "gross_pnl": "number", "holding_bars": "integer", "instrument_id": "string", "model": "string", "multiplier": "number", "net_pnl": "number", "net_r": "null|number", "planned_risk": "number", "quantity": "number", "realised_risk": "number", "session_date": "string", "session_name": "string", "side": "string", "signal_time": "string", "slippage_cost": "number", "spread_cost": "number", "stop_price": "number", "target_price": "null|number", "trade_index": "integer"} as Record<string, string>,
-  },
-  {
-    name: "Trial",
-    kind: "object",
-    required: ["rule_id"],
-    properties: {"dataset_id": "null|string", "fee_per_fill_usd": "number", "rule_id": "string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
   },
   {
     name: "ValidationError",

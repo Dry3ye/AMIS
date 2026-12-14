@@ -9,6 +9,7 @@ import { Journal } from "./pages/Journal";
 import { Settings } from "./pages/Settings";
 import { Mt5Demo } from "./pages/Mt5Demo";
 import { Intelligence } from "./pages/Intelligence";
+import { Results } from "./pages/Results";
 import { Studio } from "./pages/Studio";
 import { Discovery } from "./pages/Discovery";
 import { Forward } from "./pages/Forward";
@@ -25,6 +26,7 @@ export default function App() {
           <Route path="/" element={<Overview />} />
           <Route path="/backtest" element={<Backtest />} />
           <Route path="/intelligence" element={<Intelligence />} />
+          <Route path="/results/:id" element={<Results />} />
           <Route path="/studio" element={<Studio />} />
           <Route path="/discovery" element={<Discovery />} />
           <Route path="/forward" element={<Forward />} />

@@ -115,7 +115,7 @@ describe("optional MT5 demo monitor (simulated responses)", () => {
     fetchMock.mockImplementation(() => new Promise(() => {}));
     render(<App />);
     const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
-    fireEvent.click(screen.getByRole("link", { name: "Backtest" }));
+    fireEvent.click(screen.getByRole("link", { name: "Pairs backtest" }));
     await waitFor(() => expect(signal.aborted).toBe(true));
   });
 });

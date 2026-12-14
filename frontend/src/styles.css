@@ -464,3 +464,14 @@ a.table-id:hover { color: #78f0c8 !important; }
 .calendar-chip strong { color: #cfe4d8; font-size: 10.5px; font-weight: 600; }
 .calendar-chip span { color: #7d968a; font-variant-numeric: tabular-nums; }
 .calendar-note { color: #63776f; font: 9px var(--mono); letter-spacing: .04em; text-transform: none; }
+
+.studio .button:not(.button-primary), .result-page .button:not(.button-primary),
+.research-chat .button:not(.button-primary), .feed-panel .button:not(.button-primary) {
+  background:#142b24; color:#cce6d9; border-color:#345446;
+}
+.studio .button:not(.button-primary):hover, .result-page .button:not(.button-primary):hover {
+  color:#87f2cf; border-color:#66caae;
+}
+.studio input[type=date] {color-scheme:dark;min-width:0}
+.studio .button {white-space:normal}
+#study-results {scroll-margin-top:82px}

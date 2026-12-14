@@ -386,6 +386,7 @@ class SessionRunService:
             "costs": costs.as_dict(),
             "sizing": {
                 "mode": sizing.mode,
+                **({"fee_policy": "fixed_per_fill_v2"} if sizing.mode == "fixed_risk" else {}),
                 "units": sizing.units,
                 "risk_usd": sizing.risk_usd,
                 "max_exposure_units": sizing.max_exposure_units,

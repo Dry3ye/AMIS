@@ -21,7 +21,13 @@ from atos.db.connection import managed_connection
 from atos.errors import ConflictError, ValidationError
 from pydantic import BaseModel, ConfigDict
 
-SYMBOLS = {"XAUUSD": "xauusd", "US30": "usa30idxusd", "US100": "usatechidxusd"}
+SYMBOLS = {
+    "GBPUSD": "gbpusd",
+    "EURUSD": "eurusd",
+    "XAUUSD": "xauusd",
+    "US30": "usa30idxusd",
+    "US100": "usatechidxusd",
+}
 VERSION = "1.52.0"
 CLI = Path(__file__).resolve().parents[3] / "frontend/node_modules/dukascopy-node"
 Price = tuple[float, float, float, float]
@@ -29,7 +35,7 @@ Price = tuple[float, float, float, float]
 
 class Window(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    instrument: Literal["XAUUSD", "US30", "US100"]
+    instrument: Literal["XAUUSD", "US30", "US100", "GBPUSD", "EURUSD"]
     start: date
     end: date
 

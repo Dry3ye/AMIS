@@ -31,6 +31,7 @@ type Run = Rule & {
   windows: (Stats & { decision: string })[];
   gated_pnl: number;
   paper: Partial<Stats> & { evaluation?: Review };
+  sizing?: { mode: string; risk_usd: number };
   costs: Record<string, number>;
   revision: string;
 };
@@ -96,9 +97,13 @@ function Experiment({
         </button>
       )}
       <p>
-        {run.dataset_id} · Starts {utc(run.starts_at)} UTC · Spread{" "}
-        {run.costs.spread_price} · Slippage {run.costs.slippage_price} · USD{" "}
-        {run.costs.fee_per_fill_usd} per fill
+        {run.dataset_id} ·{" "}
+        {run.sizing?.mode === "fixed_risk"
+          ? "USD " + run.sizing.risk_usd + " risk"
+          : "One unit"}{" "}
+        · Starts {utc(run.starts_at)} UTC · Spread {run.costs.spread_price} ·
+        Slippage {run.costs.slippage_price} · USD {run.costs.fee_per_fill_usd}{" "}
+        per fill
       </p>
       <p>
         {run.paper.last
@@ -173,6 +178,9 @@ function Experiment({
   );
 }
 export function Forward() {
+  const params = new URLSearchParams(window.location.search);
+  const [ruleId, chooseRule] = useState(params.get("rule") || "");
+  const [dataset, chooseDataset] = useState(params.get("dataset") || "");
   const [rules, setRules] = useState<Rule[]>([]);
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -202,8 +210,9 @@ export function Forward() {
         setDatasets(
           d.filter(
             (x) =>
-              ["XAUUSD", "US30", "US100"].includes(x.symbol) &&
-              ["m5", "5m"].includes(x.timeframe.toLowerCase()),
+              ["XAUUSD", "US30", "US100", "GBPUSD", "EURUSD"].includes(
+                x.symbol,
+              ) && ["m5", "5m"].includes(x.timeframe.toLowerCase()),
           ),
         );
       })
@@ -240,6 +249,7 @@ export function Forward() {
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
+          if (!data.get("risk_usd")) data.delete("risk_usd");
           void post("", {
             ...Object.fromEntries(data),
             ...Object.fromEntries(
@@ -251,7 +261,12 @@ export function Forward() {
         <div className="studio-grid">
           <label className="form-label">
             Studio rule
-            <select required name="rule_id">
+            <select
+              required
+              name="rule_id"
+              value={ruleId}
+              onChange={(e) => chooseRule(e.target.value)}
+            >
               <option value="">Choose a rule</option>
               {rules.map((r) => (
                 <option key={r.rule_id} value={r.rule_id}>
@@ -262,7 +277,12 @@ export function Forward() {
           </label>
           <label className="form-label">
             M5 history
-            <select required name="dataset_id">
+            <select
+              required
+              name="dataset_id"
+              value={dataset}
+              onChange={(e) => chooseDataset(e.target.value)}
+            >
               <option value="">Choose history</option>
               {datasets.map((d) => (
                 <option key={d.dataset_id} value={d.dataset_id}>
@@ -278,6 +298,18 @@ export function Forward() {
               <option value="mt5">MT5 · read only</option>
             </select>
           </label>
+          <label className="form-label">
+            Risk USD per trade
+            <input
+              name="risk_usd"
+              type="number"
+              min="0.01"
+              max="1000000"
+              step="0.01"
+              defaultValue={params.get("risk_usd") || ""}
+              placeholder="Blank = 1 unit or FX lot"
+            />
+          </label>
           {fields.map(([key, label, value]) => (
             <label key={key} className="form-label">
               {label}
@@ -288,7 +320,22 @@ export function Forward() {
                 min={key === "folds" ? 2 : 0}
                 max={key === "folds" ? 8 : 10000}
                 step={key === "folds" ? 1 : "any"}
-                defaultValue={value}
+                key={dataset + key}
+                defaultValue={
+                  dataset === params.get("dataset") && params.has(key)
+                    ? Number(params.get(key))
+                    : ["GBPUSD", "EURUSD"].includes(
+                          datasets.find((d) => d.dataset_id === dataset)
+                            ?.symbol || "",
+                        )
+                      ? {
+                          spread_price: 0.00012,
+                          slippage_price: 0.00002,
+                          fee_per_fill_usd: 0,
+                          folds: 3,
+                        }[key]
+                      : value
+                }
               />
             </label>
           ))}
@@ -305,8 +352,8 @@ export function Forward() {
           </Link>
         </div>
         <small>
-          Check costs for your instrument. Use XAUUSD, US30 or US100. Gaps
-          include market closures.
+          Check costs for your instrument. Use XAUUSD, GBPUSD, EURUSD, US30 or
+          US100. Gaps include market closures.
         </small>
         {(error || feedError) && <p role="alert">{error || feedError}</p>}
       </form>

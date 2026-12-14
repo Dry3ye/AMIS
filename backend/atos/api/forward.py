@@ -74,7 +74,7 @@ def simulate(snapshot: Record, bars: list[SessionBar]) -> Record:
     engine = SessionSimulator(
         economics=InstrumentEconomics(**snapshot["economics"]),
         costs=ResearchCosts(**snapshot["costs"]),
-        sizing=SizingPolicy(),
+        sizing=SizingPolicy(**snapshot.get("sizing", {})),
         execution=ExecutionPolicy(end_of_data="leave_open"),
         timeframe=config.timeframe,
         sessions=sessions,
@@ -119,11 +119,11 @@ def start(body: Start, db_path: DbPathDep) -> Record:
         spec = json.loads(dataset[0])
         symbol = dataset[1]
         if (
-            symbol not in ("XAUUSD", "US30", "US100")
+            symbol not in ("XAUUSD", "US30", "US100", "GBPUSD", "EURUSD")
             or spec["instrument_id"] != symbol
             or not is_m5(spec["timeframe"])
         ):
-            raise ValidationError("Choose XAUUSD, US30 or US100 M5 history")
+            raise ValidationError("Choose XAUUSD, GBPUSD, EURUSD, US30 or US100 M5 history")
         if body.provider == "mt5" and spec.get("price_basis", "mid") not in ("mid", "bid"):
             raise ValidationError("MT5 requires bid or midpoint history")
         prices = db.execute(
@@ -149,6 +149,7 @@ def start(body: Start, db_path: DbPathDep) -> Record:
         instrument=symbol,
         fixture=spec.get("origin") == "synthetic" or spec.get("source") == "fixture",
         revision=spec["source_checksum"],
+        sizing=asdict(body.sizing()),
         economics=asdict(_economics(spec, "5m")),
         costs=body.model_dump(include={"spread_price", "slippage_price", "fee_per_fill_usd"}),
     )

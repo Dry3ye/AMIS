@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { AuditButton, HistoryDownload } from "./HistoryDownload";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -8,7 +9,7 @@ import { dateTime, number } from "../format";
 import type { DatasetSummary, ImportResult, ValidationReport } from "../types";
 import { EmptyState, ErrorMessage, PageHeader, PanelHeader, StatusBadge } from "../components/UI";
 
-const INSTRUMENTS = ["XAUUSD", "US30", "US100"] as const;
+const INSTRUMENTS = ["XAUUSD", "US30", "US100", "GBPUSD", "EURUSD"] as const;
 const MAX_BYTES = 25 * 1024 * 1024;
 
 type Preview = Awaited<ReturnType<typeof previewDataset>>;
@@ -334,7 +335,7 @@ export function Data() {
                     <td>{dateTime(row.first_ts)}</td>
                     <td>{dateTime(row.last_ts)}</td>
                     <td className="mono">{row.checksum ? `${row.checksum.slice(0, 12)}…` : "—"}</td>
-                    <td>{["5m","m5"].includes(row.timeframe.toLowerCase()) && <AuditButton id={row.dataset_id} />}</td>
+                    <td>{["5m","m5"].includes(row.timeframe.toLowerCase()) && <><Link className="inline-link" to={"/studio?dataset="+encodeURIComponent(row.dataset_id)}>Build strategy</Link> · <AuditButton id={row.dataset_id} /></>}</td>
                   </tr>
                 ))}
               </tbody>

@@ -11,7 +11,7 @@ const navigation = [
   { to: "/discovery", label: "Discovery Lab", icon: Activity },
   { to: "/forward", label: "Forward Lab", icon: Radio },
   { to: "/session-lab", label: "Session Lab", icon: FlaskConical },
-  { to: "/backtest", label: "Backtest", icon: FlaskConical },
+  { to: "/backtest", label: "Pairs backtest", icon: FlaskConical },
   { to: "/runs", label: "Run History", icon: History },
   { to: "/strategies", label: "Strategies", icon: Layers3 },
   { to: "/data", label: "Market Data", icon: Database },
@@ -29,9 +29,9 @@ export function Layout() {
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <aside className="sidebar">
-        <NavLink className="brand" to="/" aria-label="ATOS home">
+        <NavLink className="brand" to="/" aria-label="AMIS home">
           <span className="brand-mark"><Activity size={21} strokeWidth={2.2} aria-hidden="true" /></span>
-          <span className="brand-text"><strong>ATOS<span className="brand-period">.</span></strong><small>RESEARCH OS</small></span>
+          <span className="brand-text"><strong>AMIS<span className="brand-period">.</span></strong><small>RESEARCH • 1.0</small></span>
         </NavLink>
 
         <div className="workspace-label"><span className="workspace-dot" /> RESEARCH WORKSPACE</div>
@@ -58,7 +58,7 @@ export function Layout() {
             <p>Simulated backtests and an optional read-only demo monitor. Live execution is unavailable.</p>
             <div className="mode-footer"><span className="status-dot" /> LOCAL-FIRST SYSTEM</div>
           </div>
-          <div className="sidebar-footer"><span>ATOS / TERMINAL</span><span>●</span></div>
+          <div className="sidebar-footer"><span>AMIS / TERMINAL</span><span>●</span></div>
         </div>
       </aside>
 

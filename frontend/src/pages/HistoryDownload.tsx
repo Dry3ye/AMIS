@@ -41,9 +41,10 @@ const utc = (ago: number) =>
   new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
 
 export function HistoryDownload({ refresh }: { refresh: () => void }) {
-  const [instrument, setInstrument] = useState("XAUUSD");
-  const [start, setStart] = useState(utc(7));
-  const [end, setEnd] = useState(utc(0));
+  const starter=new URLSearchParams(window.location.search).get("starter")==="gbp";
+  const [instrument, setInstrument] = useState(starter?"GBPUSD":"XAUUSD");
+  const [start, setStart] = useState(starter?"2025-01-06":utc(7));
+  const [end, setEnd] = useState(starter?"2025-01-18":utc(0));
   const [busy, setBusy] = useState<"download" | "import" | null>(null);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -140,7 +141,7 @@ export function HistoryDownload({ refresh }: { refresh: () => void }) {
                 setInstrument(e.target.value);
               }}
             >
-              {["XAUUSD", "US30", "US100"].map((x) => (
+              {["XAUUSD", "US30", "US100", "GBPUSD", "EURUSD"].map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>
@@ -250,7 +251,7 @@ export function HistoryDownload({ refresh }: { refresh: () => void }) {
             ),
           )}
           <p>
-            Midpoint highs and lows are estimates. Imported data remains
+            Midpoint highs and lows are estimates. Studio pre-fills the median spread when positive. Imported data remains
             unverified. Check your broker’s spread before testing.
           </p>
           {saved ? (
@@ -258,7 +259,7 @@ export function HistoryDownload({ refresh }: { refresh: () => void }) {
               Saved {saved} ·{" "}
               <Link
                 className="inline-link"
-                to={"/studio?dataset=" + encodeURIComponent(saved)}
+                to={"/studio?dataset=" + encodeURIComponent(saved)+"&observed_spread="+preview.median_spread}
               >
                 Open in Strategy Studio
               </Link>
