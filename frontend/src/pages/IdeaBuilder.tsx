@@ -33,9 +33,11 @@ function photo(source: CanvasImageSource, w: number, h: number) {
   return raw;
 }
 export function IdeaBuilder({
+  incoming,
   apply,
   locked,
 }: {
+  incoming?: string;
   apply: (rule: Rule, name: string) => void;
   locked: boolean;
 }) {
@@ -48,7 +50,7 @@ export function IdeaBuilder({
     ext: string;
   } | null>(null);
   const [frames, setFrames] = useState<string[]>([]);
-  const [text, setText] = useState("");
+  const [text, setText] = useState<string>(typeof incoming === "string" ? incoming : "");
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");

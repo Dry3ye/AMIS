@@ -1,7 +1,7 @@
 import { RuleBoard, extras } from "./RuleBoard";
 import { IdeaBuilder } from "./IdeaBuilder";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { PageHeader } from "../components/UI";
 import { listResearchDatasets, requestJson } from "../api";
 import type { DatasetSummary } from "../types";
@@ -60,6 +60,7 @@ function call<T>(path: string, body?: unknown) {
   });
 }
 export function Studio() {
+  const incoming = useLocation().state?.atlasText;
   const [data, setData] = useState<DatasetSummary[]>([]);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [rule, setRule] = useState<Rule>(defaults);
@@ -125,6 +126,7 @@ export function Studio() {
           rule.direction,
           rule.session,
           rule.location,
+          rule.average ?? "No average", rule.oscillator ?? "No oscillator",
           rule.bias ?? "No bias",
           rule.structure ?? "Any structure",
           rule.zone ?? "Any zone",
@@ -213,6 +215,7 @@ export function Studio() {
         description="Build a five-minute strategy or discover variations. Research only."
       />
       <IdeaBuilder
+        incoming={incoming}
         locked={busy}
         apply={(value, label) => {
           setRule(value);

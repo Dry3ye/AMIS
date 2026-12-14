@@ -64,6 +64,22 @@ export const API_ENDPOINTS: EndpointContract[] = [
     response: null,
   },
   {
+    path: "/api/v1/discovery/atlas/blend",
+    method: "GET",
+    operationId: "atlas_blend_api_v1_discovery_atlas_blend_get",
+    successStatus: "200",
+    request: null,
+    response: "AtlasDraft",
+  },
+  {
+    path: "/api/v1/discovery/atlas/search",
+    method: "GET",
+    operationId: "atlas_search_api_v1_discovery_atlas_search_get",
+    successStatus: "200",
+    request: null,
+    response: null,
+  },
+  {
     path: "/api/v1/discovery/{key}",
     method: "GET",
     operationId: "detail_api_v1_discovery__key__get",
@@ -475,6 +491,24 @@ export const API_ENDPOINTS: EndpointContract[] = [
 
 export const API_COMPONENTS: ComponentContract[] = [
   {
+    name: "AtlasDraft",
+    kind: "object",
+    required: ["digest", "hypothesis", "rule", "sources", "supported"],
+    properties: {"digest": "string", "hypothesis": "string", "rule": "ref:Rule", "sources": "array<ref:AtlasSource>", "supported": "boolean"} as Record<string, string>,
+  },
+  {
+    name: "AtlasHit",
+    kind: "object",
+    required: ["commit_hash", "id", "kind", "name", "paired", "path", "repo", "sha256", "tags", "terms"],
+    properties: {"commit_hash": "string", "id": "string", "kind": "string", "name": "string", "paired": "null|string", "path": "string", "repo": "string", "sha256": "string", "tags": "string", "terms": "string"} as Record<string, string>,
+  },
+  {
+    name: "AtlasSource",
+    kind: "object",
+    required: ["commit_hash", "evidence", "id", "kind", "lines", "name", "paired", "path", "repo", "sha256", "tags", "terms"],
+    properties: {"commit_hash": "string", "evidence": "array<ref:MappingEvidence>", "id": "string", "kind": "string", "lines": "array<string>", "name": "string", "paired": "null|string", "path": "string", "repo": "string", "sha256": "string", "tags": "string", "terms": "string"} as Record<string, string>,
+  },
+  {
     name: "BacktestRequest",
     kind: "object",
     required: [],
@@ -631,6 +665,18 @@ export const API_COMPONENTS: ComponentContract[] = [
     properties: {"dataset": "ref:DatasetIdentity", "instrument_id": "string", "model": "string", "strategy": "string", "strategy_version": "string"} as Record<string, string>,
   },
   {
+    name: "MappingEvidence",
+    kind: "object",
+    required: ["field", "match", "used", "value"],
+    properties: {"field": "string", "match": "string", "used": "boolean", "value": "string"} as Record<string, string>,
+  },
+  {
+    name: "Market",
+    kind: "object",
+    required: ["dataset_id", "fee_per_fill_usd", "slippage_price", "spread_price"],
+    properties: {"dataset_id": "string", "fee_per_fill_usd": "number", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
+  },
+  {
     name: "MigrationHealthResponse",
     kind: "object",
     required: ["status"],
@@ -646,7 +692,7 @@ export const API_COMPONENTS: ComponentContract[] = [
     name: "Plan",
     kind: "object",
     required: ["dataset_id", "name"],
-    properties: {"candidates": "integer", "coverage": "number", "dataset_id": "string", "explore_context": "boolean", "fee_per_fill_usd": "number", "minutes": "integer", "name": "string", "seed": "integer", "seed_rule": "null|string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
+    properties: {"atlas_digest": "null|string", "atlas_ids": "array<string>", "candidates": "integer", "coverage": "number", "dataset_id": "string", "explore_context": "boolean", "fee_per_fill_usd": "number", "markets": "array<ref:Market>", "minutes": "integer", "name": "string", "seed": "integer", "seed_rule": "null|string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
   },
   {
     name: "PreviewRequest",
@@ -676,7 +722,7 @@ export const API_COMPONENTS: ComponentContract[] = [
     name: "Rule",
     kind: "object",
     required: [],
-    properties: {"bias": "string", "confirmation": "string", "direction": "string", "location": "string", "lookback": "integer", "management": "string", "session": "string", "stop_atr": "number", "stop_mode": "string", "structure": "string", "target_r": "number", "threshold": "number", "trigger": "string", "version": "string", "wait_bars": "integer", "zone": "string"} as Record<string, string>,
+    properties: {"average": "string", "bias": "string", "confirmation": "string", "direction": "string", "location": "string", "lookback": "integer", "management": "string", "oscillator": "string", "session": "string", "stop_atr": "number", "stop_mode": "string", "structure": "string", "target_r": "number", "threshold": "number", "trigger": "string", "version": "string", "wait_bars": "integer", "zone": "string"} as Record<string, string>,
   },
   {
     name: "RunListItem",

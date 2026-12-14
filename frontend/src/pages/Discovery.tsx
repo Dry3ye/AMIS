@@ -1,3 +1,4 @@
+import { Atlas, Evidence, type Blend } from "./Atlas";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../components/UI";
@@ -10,6 +11,7 @@ import "./Discovery.css";
 type Saved = { rule_id: string; label: string };
 type Rule = {
   trigger: string;
+  average?: string; oscillator?: string;
   bias?: string;
   structure?: string;
   zone?: string;
@@ -26,7 +28,10 @@ type Rule = {
   location: string;
 };
 type Summary = { id: string; name: string; status: string };
+type Market = {dataset_id:string; spread_price:number; slippage_price:number; fee_per_fill_usd:number};
 type Entry = {
+  instrument?:string;
+  markets?:Entry[];
   rule_id: string;
   rule: Rule;
   run_id: string;
@@ -69,8 +74,9 @@ type Study = {
   checkpoint: { hypothesis: string; stage: string } | null;
   inputs: {
     context: { instrument: string; fixture: boolean; revision: string };
+    atlas?:Blend;
     cut: string;
-    plan: typeof defaults;
+    plan: typeof defaults & {markets?: Market[]};
     train_bars: number;
     later_bars: number;
   };
@@ -129,12 +135,18 @@ function rowsTable(rows: Entry[], onSeed: (r: Entry) => void) {
                 <small>
                   {r.stage} · {r.rule.lookback} bars · {r.rule.threshold} ATR
                 </small>
+                {r.markets && <details><summary>All markets · showing {r.instrument}</summary>
+                  {r.markets.map(m=><p key={m.instrument}>
+                    <Link className="inline-link" to={"/session-lab?run="+encodeURIComponent(m.run_id)}>{m.instrument} ↗</Link>
+                    {" · "}{m.trades} trades · {fmt(m.mean_r)} R · London {pct(m.london)} · NY {pct(m.new_york)} · {reasons[m.reason]}
+                  </p>)}
+                </details>}
                 <details>
                   <summary>Parameters</summary>
                   <p>
                     {r.rule.session} · {r.rule.direction} · {r.rule.location}
                     <br />
-                    {[r.rule.bias,r.rule.structure,r.rule.zone].filter(Boolean).join(" · ")}{" "}
+                    {[r.rule.average,r.rule.oscillator,r.rule.bias,r.rule.structure,r.rule.zone].filter(Boolean).join(" · ")}{" "}
                     {r.rule.stop_mode === "candle" ? "Wick stop" : r.rule.stop_atr+" ATR stop"} · {r.rule.target_r}R target · {r.rule.management ?? "fixed"}
                     <br />
                     {r.rule_id}
@@ -173,6 +185,8 @@ function rowsTable(rows: Entry[], onSeed: (r: Entry) => void) {
   );
 }
 export function Discovery() {
+  const [atlas,setAtlas]=useState<Blend|null>(null);
+  const [markets,setMarkets]=useState<Market[]>([]);
   const [plan, setPlan] = useState(defaults);
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [rules, setRules] = useState<Saved[]>([]);
@@ -182,6 +196,7 @@ export function Discovery() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [passedOnly,setPassedOnly]=useState(false);
   const [sort, setSort] = useState(true);
   const active =
     catalog.some((x) => running(x.status)) || running(study?.status);
@@ -255,6 +270,8 @@ export function Discovery() {
             kind === "start"
               ? JSON.stringify({
                   ...plan,
+                  markets,
+                  ...(atlas?{atlas_ids:atlas.sources.map(s=>s.id),atlas_digest:atlas.digest}:{}),
                   coverage: plan.coverage / 100,
                   seed_rule: plan.seed_rule || null,
                 })
@@ -294,6 +311,8 @@ export function Discovery() {
     );
   }
   function seed(r: Entry) {
+    setAtlas(null);
+    setMarkets(study?.inputs.plan.markets ?? []);
     setRules((old) =>
       old.some((x) => x.rule_id === r.rule_id)
         ? old
@@ -301,7 +320,7 @@ export function Discovery() {
     );
     if (study)
       setPlan({
-        ...study.inputs.plan,
+        ...Object.fromEntries(Object.keys(defaults).map(k=>[k,study.inputs.plan[k as keyof typeof defaults]])) as typeof defaults,
         coverage: study.inputs.plan.coverage * 100,
         seed_rule: r.rule_id,
         explore_context: false,
@@ -316,6 +335,7 @@ export function Discovery() {
         Number(b.reason === "eligible") - Number(a.reason === "eligible") ||
         (b.score ?? -Infinity) - (a.score ?? -Infinity),
     );
+  const shortlist=ranked.filter(r=>r.reason==="eligible");
   const later = study?.rows.filter((r) => r.stage !== "train") || [];
   return (
     <>
@@ -335,6 +355,10 @@ export function Discovery() {
           </button>
         }
       />
+      <Atlas draft={atlas} change={d=>{
+        setAtlas(d);
+        if(d) setPlan({...plan,seed_rule:"",explore_context:false});
+      }}/>
       <form
         className="panel research-chat studio"
         onSubmit={(e) => {
@@ -361,7 +385,7 @@ export function Discovery() {
                 required
                 value={plan.dataset_id}
                 onChange={(e) =>
-                  setPlan({ ...plan, dataset_id: e.target.value })
+                  {setMarkets([]);setPlan({ ...plan, dataset_id: e.target.value })}
                 }
               >
                 <option value="">Select M5 history</option>
@@ -375,12 +399,13 @@ export function Discovery() {
             <label className="form-label">
               Starting rule
               <select
+                disabled={!!atlas}
                 value={plan.seed_rule}
                 onChange={(e) =>
                   setPlan({ ...plan, seed_rule: e.target.value, explore_context: false })
                 }
               >
-                <option value="">Generate from scratch</option>
+                <option value="">{atlas?"Reviewed Atlas seed":"Generate from scratch"}</option>
                 {rules.map((r) => (
                   <option key={r.rule_id} value={r.rule_id}>
                     {r.label} · {r.rule_id.slice(-6)}
@@ -393,7 +418,28 @@ export function Discovery() {
             {input("minutes", "Time budget (minutes)", 1, 720)}
             {input("seed", "Random seed", 0, 2147483647)}
           </div>
-          {!plan.seed_rule && (
+          {atlas && <p>{atlas.hypothesis} · Trial 1 uses the draft. Later trials explore variants.</p>}
+          {plan.dataset_id && <details>
+            <summary>Additional markets ({markets.length}) · shared cutoff, separate costs</summary>
+            <p>Choose one history per additional symbol. Check each cost assumption. Every market must pass. Ranking uses the lowest score.</p>
+            {datasets.filter(d=>d.symbol!==datasets.find(x=>x.dataset_id===plan.dataset_id)?.symbol).map(d=>{
+              const m=markets.find(x=>x.dataset_id===d.dataset_id);
+              return <div key={d.dataset_id}>
+                <label><input type="checkbox" checked={!!m}
+                  disabled={!m && markets.some(x=>datasets.find(y=>y.dataset_id===x.dataset_id)?.symbol===d.symbol)}
+                  onChange={()=>setMarkets(m?markets.filter(x=>x!==m):[...markets,{dataset_id:d.dataset_id,spread_price:plan.spread_price,slippage_price:plan.slippage_price,fee_per_fill_usd:plan.fee_per_fill_usd}])}/>
+                  {d.symbol} · {d.dataset_id}</label>
+                {m && <div className="studio-grid">
+                  {(["spread_price","slippage_price","fee_per_fill_usd"] as const).map(k=>
+                    <label className="form-label" key={k}>{d.symbol} {k.replace(/_/g," ")}
+                      <input required type="number" min={0} max={10000} step="any" value={Number.isNaN(m[k])?"":m[k]}
+                        onChange={e=>setMarkets(markets.map(x=>x===m?{...m,[k]:e.target.valueAsNumber}:x))}/>
+                    </label>)}
+                </div>}
+              </div>
+            })}
+          </details>}
+          {!atlas && !plan.seed_rule && (
             <label className="study-caption">
               <input type="checkbox" checked={plan.explore_context ?? false}
                 onChange={e => setPlan({...plan, explore_context: e.target.checked})} />
@@ -418,8 +464,8 @@ export function Discovery() {
             </div>
           </details>
           <p className="study-caption">
-            First 70% of UTC dates for search · last 30% for at most two
-            finalist runs. Use exploratory history only. Set your own costs. The
+            First 70% of primary UTC dates for search · last 30% for at most two
+            finalist runs per market. Use exploratory history only. Set your own costs. The
             local API must stay running after you close the browser.
           </p>
           <button
@@ -456,6 +502,7 @@ export function Discovery() {
         </label>
         {study && (
           <>
+            {study.inputs.atlas && <details><summary>Archived Atlas seed and evidence</summary><Evidence draft={study.inputs.atlas}/></details>}
             <div className="discovery-status">
               <div>
                 <h2>
@@ -495,7 +542,7 @@ export function Discovery() {
             </div>
             <progress value={study.progress} max={1} />
             <p role="status">
-              {study.processed} runs recorded · {study.total} maximum ·{" "}
+              {study.processed} trials recorded · {study.total} maximum ·{" "}
               {study.result?.outcome ||
                 study.error ||
                 study.checkpoint?.hypothesis ||
@@ -504,6 +551,7 @@ export function Discovery() {
             {study.error && <p role="alert">{study.error}</p>}
             <details>
               <summary>Campaign settings and screening criteria</summary>
+              {study.inputs.plan.markets?.map(m=><p key={m.dataset_id}>{m.dataset_id} · spread {m.spread_price} · slippage {m.slippage_price} · fee {m.fee_per_fill_usd} USD</p>)}
               <p className="study-caption">
                 Seed {study.inputs.plan.seed} · {study.inputs.plan.minutes}{" "}
                 minutes · {pct(study.inputs.plan.coverage)} minimum per selected
@@ -532,7 +580,13 @@ export function Discovery() {
                 {sort ? "Show trial order" : "Rank by score"}
               </button>
             </div>
-            {ranked.length > 0 && rowsTable(ranked, seed)}
+            <label className="study-caption"><input type="checkbox" checked={passedOnly}
+              onChange={e=>setPassedOnly(e.target.checked)}/> Training shortlist only ({shortlist.length})</label>
+            {!!study.inputs.plan.markets?.length && <p className="study-caption">
+              Each row shows a failing market first, otherwise the weakest passing market.
+              Score is the minimum across markets. Expand All markets for individual runs.
+            </p>}
+            {ranked.length > 0 && rowsTable(passedOnly?shortlist:ranked, seed)}
           </>
         )}
       </section>

@@ -14,7 +14,18 @@ from pydantic import BaseModel, ConfigDict, Field
 from atos.strat.session.studio import Rule
 
 
+class Market(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    dataset_id: str = Field(min_length=1, max_length=128)
+    spread_price: float = Field(ge=0, le=10000)
+    slippage_price: float = Field(ge=0, le=10000)
+    fee_per_fill_usd: float = Field(ge=0, le=10000)
+
+
 class Plan(BaseModel):
+    markets: list[Market] = Field(default_factory=list, max_length=2)
+    atlas_ids: list[str] = Field(default_factory=list, max_length=3)
+    atlas_digest: str | None = Field(None, pattern="^[0-9a-f]{64}$")
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=80)
     dataset_id: str = Field(min_length=1, max_length=128)

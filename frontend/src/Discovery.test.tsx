@@ -78,3 +78,31 @@ it("starts a discovery job with the selected data and displays failed screens", 
     (screen.getByLabelText("Starting rule") as HTMLSelectElement).value,
   ).toBe("k1");
 });
+
+it("requires a reviewed Atlas seed and passes independent cost settings",async()=>{
+  window.history.pushState({}, "", "/discovery");
+  const hit={id:"a",name:"Sweep",kind:"Strategy",repo:"demo",path:"demo/a",terms:"MIT",lines:[],evidence:[]};
+  let submitted:unknown;
+  vi.stubGlobal("fetch",vi.fn(async (url:string,init:RequestInit)=>{
+    let data:unknown=[];
+    if(url.endsWith("/datasets")) data=["XAUUSD","US100"].map(symbol=>({dataset_id:symbol,symbol,rows:500,timeframe:"5m"}));
+    if(url.includes("/atlas/search")) data=[hit];
+    if(url.includes("/atlas/blend")) data={sources:[hit],digest:"hash",rule:{trigger:"rejection"},supported:true,hypothesis:"Test sweep"};
+    if(init.method==="POST"){
+      submitted=JSON.parse(String(init.body));
+      data={id:""};
+    }
+    return {ok:true,json:async()=>data};
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByText(/Atlas · Find/));
+  fireEvent.click(screen.getByText("Search Atlas"));
+  fireEvent.click(await screen.findByText(/\+ Sweep/));
+  fireEvent.click(await screen.findByText("Use reviewed Atlas seed"));
+  fireEvent.change(screen.getByLabelText("Dataset"),{target:{value:"XAUUSD"}});
+  fireEvent.click(screen.getByText(/Additional markets/));
+  fireEvent.click(screen.getByRole("checkbox",{name:/US100/}));
+  fireEvent.change(screen.getByLabelText("US100 spread price"),{target:{value:"1.4"}});
+  fireEvent.click(screen.getByText("Start discovery"));
+  expect(submitted).toMatchObject({atlas_ids:["a"],atlas_digest:"hash",markets:[{dataset_id:"US100",spread_price:1.4}]});
+});

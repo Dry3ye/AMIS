@@ -33,3 +33,10 @@
   justify-content: space-between;
   margin-top: 16px;
 }
+.atlas { margin-bottom: 18px; overflow-wrap: anywhere; }
+.atlas fieldset { border: none; padding: 0; min-width: 0; }
+.atlas-list { max-height: 220px; overflow: auto; display: grid; gap: 6px; margin: 14px 0; }
+.atlas-list .button { justify-content: flex-start; white-space: normal; height: auto; text-align: left; }
+.atlas-evidence { display: grid; gap: 12px; padding: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
+.atlas-evidence pre { white-space: pre-wrap; background: #081512; padding: 12px; }
+.atlas-evidence > * { min-width: 0; }

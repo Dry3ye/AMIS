@@ -34,6 +34,8 @@ class Rule(BaseModel):
     )
     wait_bars: int = Field(0, ge=0, le=24, exclude_if=lambda v: v == 0)
 
+    average: Literal["off", "sma20"] = Field("off", exclude_if=lambda v: v == "off")
+    oscillator: Literal["off", "cutler14"] = Field("off", exclude_if=lambda v: v == "off")
     bias: Literal["off", "M15", "H1"] = Field("off", exclude_if=lambda v: v == "off")
     structure: Literal["off", "bos", "choch"] = Field("off", exclude_if=lambda v: v == "off")
     zone: Literal["off", "retest"] = Field("off", exclude_if=lambda v: v == "off")
@@ -78,10 +80,35 @@ class Rule(BaseModel):
                 f" [{self.bias}, {self.structure}, zone {self.zone}, "
                 f"{self.stop_mode}, {self.management}]"
             )
+        if self.average != "off":
+            sequence += " aligned with SMA20"
+        if self.oscillator != "off":
+            sequence += " with Cutler RSI14 beyond 30/70"
         return (
             f"{self.trigger}{sequence} over {self.lookback} bars with {self.location} location "
             f"has positive mean net R in {self.session} ({self.direction})."
         )
+
+
+def indicator_gate(rule: Rule, history: Sequence[float], close: float, up: bool) -> bool:
+    """History excludes the setup candle. Use only completed M5 closes."""
+    if rule.average == "sma20":
+        if len(history) < 19:
+            return False
+        mean = (sum(history[-19:]) + close) / 20
+        if (close - mean) * (1 if up else -1) <= 0:
+            return False
+    if rule.oscillator == "cutler14":
+        if len(history) < 14:
+            return False
+        values = [*history[-14:], close]
+        moves = [b - a for a, b in zip(values[:-1], values[1:], strict=True)]
+        total = sum(abs(x) for x in moves)
+        if not total:
+            return False
+        rsi = 100 * sum(max(x, 0) for x in moves) / total
+        return rsi <= 30 if up else rsi >= 70
+    return True
 
 
 def generate(seed: Rule, round_number: int) -> list[Rule]:
@@ -264,7 +291,7 @@ class StudioStrategy(SessionStrategy):
         else:
             diff = bar.close - sum(ctx.history_closes[-n:]) / n
             up, down = diff < -gap, diff > gap
-        if up == down:
+        if up == down or not indicator_gate(rule, ctx.history_closes, bar.close, up):
             return []
         side = "long" if up else "short"
         if rule.direction not in ("both", side):

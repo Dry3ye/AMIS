@@ -245,7 +245,9 @@ location value means long discount, short premium. stop_mode atr uses stop_atr,
 candle uses signal wick plus 0.15 ATR, floor 0.7, cap 2.51 (skip wider), set
 stop_atr to 1.5 for candle. management fixed or at 1R: breakeven moves stop to
 entry next bar, half scales out 50%, half_be does both. Require target_r > 1
-for management. Use off, atr and fixed defaults unless requested. No trailing, arbitrary
+for management. average sma20 requires long above or short below the 20-close SMA.
+oscillator cutler14 requires Cutler RSI14 <=30 long or >=70 short. Both default off.
+Use off, atr and fixed defaults unless requested. No trailing, arbitrary
 indicators or news filters. Explicitly list unsupported rules. Return only the
 specified JSON object."""
 

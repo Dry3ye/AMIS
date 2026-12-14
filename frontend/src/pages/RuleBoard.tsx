@@ -1,6 +1,8 @@
 import type { Rule } from "./Studio";
 
 export const extras = {
+  average: ["off","sma20"],
+  oscillator: ["off","cutler14"],
   bias: ["off", "M15", "H1"],
   structure: ["off", "bos", "choch"],
   zone: ["off", "retest"],
@@ -9,6 +11,8 @@ export const extras = {
 };
 type Slot = keyof typeof extras | "location";
 const slots: {key: Slot; title: string; values: string[]; labels: string[]}[] = [
+  {key:"average",title:"Moving average",values:extras.average,labels:["No average","SMA20 · follow trend"]},
+  {key:"oscillator",title:"Oscillator",values:extras.oscillator,labels:["No oscillator","Cutler RSI14 · 30/70"]},
   {key: "bias", title: "Higher timeframe", values: extras.bias, labels: ["No bias","M15 body","H1 body"]},
   {key: "structure", title: "Structure", values: extras.structure, labels: ["Any structure","BOS","CHoCH"]},
   {key: "zone", title: "Supply and demand", values: extras.zone, labels: ["Any zone","Zone retest"]},
@@ -28,7 +32,7 @@ export function RuleBoard({rule, change, locked}: {rule: Rule; change: (rule: Ru
   return (
     <section className="rule-board" aria-label="Strategy blocks">
       <div className="eyebrow">STRATEGY BLOCKS</div>
-      <p className="study-caption">Click a block or drag it into the active rule below. All four context filters apply together at setup.</p>
+      <p className="study-caption">Click a block or drag it into the active rule below. Selected context filters apply together at setup.</p>
       <div className="rule-palette">
         {slots.map(({key, title, values, labels}) => (
           <div key={key} role="group" aria-label={title}>
@@ -61,6 +65,8 @@ export function RuleBoard({rule, change, locked}: {rule: Rule; change: (rule: Ru
         <b>{rule.target_r}R</b>
       </div>
       <p className="study-caption">
+        {rule.average && "Buy above SMA20 and sell below it. "}
+        {rule.oscillator && "Buy at Cutler RSI14 ≤ 30 and sell at ≥ 70. "}
         {rule.bias && "Bias follows the previous complete UTC candle. "}
         {rule.structure && "BOS repeats the prior five-bar break direction. CHoCH reverses it. "}
         {rule.zone && "Require a touch of the last opposing candle before a directional break. "}
