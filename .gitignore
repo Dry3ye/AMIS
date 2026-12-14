@@ -21,3 +21,5 @@ htmlcov/
 *.egg-info/
 build/
 dist/
+data/ai-tracking/
+mlruns/

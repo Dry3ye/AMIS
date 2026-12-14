@@ -80,6 +80,14 @@ export const API_ENDPOINTS: EndpointContract[] = [
     response: null,
   },
   {
+    path: "/api/v1/discovery/capabilities",
+    method: "GET",
+    operationId: "capabilities_api_v1_discovery_capabilities_get",
+    successStatus: "200",
+    request: null,
+    response: null,
+  },
+  {
     path: "/api/v1/discovery/{key}",
     method: "GET",
     operationId: "detail_api_v1_discovery__key__get",
@@ -760,7 +768,7 @@ export const API_COMPONENTS: ComponentContract[] = [
     name: "Plan",
     kind: "object",
     required: ["dataset_id", "name"],
-    properties: {"atlas_digest": "null|string", "atlas_ids": "array<string>", "candidates": "integer", "coverage": "number", "dataset_id": "string", "explore_context": "boolean", "fee_per_fill_usd": "number", "markets": "array<ref:Market>", "minutes": "integer", "name": "string", "seed": "integer", "seed_rule": "null|string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
+    properties: {"ai": "boolean", "atlas_digest": "null|string", "atlas_ids": "array<string>", "candidates": "integer", "capital": "number", "cloud_consent": "boolean", "coverage": "number", "dataset_id": "string", "explore_context": "boolean", "fee_per_fill_usd": "number", "markets": "array<ref:Market>", "max_dd_pct": "number", "min_pf": "number", "min_trades": "integer", "minutes": "integer", "name": "string", "objective": "string", "parallel": "boolean", "provider": "string", "risk_usd": "number", "seed": "integer", "seed_rule": "null|string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
   },
   {
     name: "PreviewRequest",

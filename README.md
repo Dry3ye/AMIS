@@ -2,6 +2,10 @@
 
 A local research app for building trading rules, backtesting historical prices and tracking paper experiments. The Studio workflow supports GBP/USD, EUR/USD, gold, US30 and US100 on five-minute candles. No broker credentials, AI account or separate Atlas checkout are required.
 
+## Autonomous research
+
+Run `bash amis.sh --ai` with Python 3.12 on Ubuntu, open [Discovery Lab](http://127.0.0.1:8000/discovery) and enable **Autonomous AI research**. Local optimisation, training-only model ranking, later-date checks and experiment tracking work without an API key. Ollama and OpenAI are optional. [Setup and evaluation guide](Documentation/AI-Research.md).
+
 ## Start on Ubuntu
 
 Install Python 3.11 or 3.12 with venv, Node.js 20 or newer and npm. From the extracted AMIS folder run
