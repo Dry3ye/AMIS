@@ -46,3 +46,43 @@ it("starts a paper test with explicit costs and a supported dataset", async () =
   });
   await screen.findByText("Start paper test");
 });
+
+it("shows risk estimates separately from actual paper results", async () => {
+  const { PaperReview } = await import("./pages/PaperReview");
+  render(
+    <PaperReview
+      result={{
+        stage: "retired",
+        reason: "Two losing blocks",
+        checked: 50,
+        passing: 2,
+        windows: 2,
+        history_ok: true,
+        metrics: {
+          sample: 50,
+          paths: 500,
+          loss_fraction: 0.22,
+          net: 23,
+          previous: -3,
+          recent: -2,
+          double_cost_net: 10,
+          without_best: 11,
+          p05_net: -4,
+          p95_drawdown: 89,
+        },
+        events: [
+          {
+            closed: 50,
+            before: "watch",
+            after: "retired",
+            reason: "Losses",
+            at: "2026-01-01",
+          },
+        ],
+      }}
+    />,
+  );
+  expect(screen.getByText(/22.0% of 500/)).toBeTruthy();
+  expect(screen.getByText(/watch → retired/)).toBeTruthy();
+  expect(screen.getByText(/permanent/)).toBeTruthy();
+});

@@ -17,6 +17,7 @@ from atos.connectivity.repository import _parse_db_timestamp
 from atos.db.connection import managed_connection
 from atos.domain.bar_validation import is_m5
 from atos.errors import ConflictError, NotFoundError, ValidationError
+from atos.research.evaluation import evaluate
 from atos.research.execution_costs import ResearchCosts
 from atos.research.session_sim import (
     ExecutionPolicy,
@@ -254,6 +255,11 @@ def append(key: str, body: Batch, db_path: DbPathDep) -> Record:
     if len(tape) > 20000:
         raise ConflictError("Tape limit reached. Start a new experiment")
     report = simulate(snap, [Candle.model_validate_json(raw).bar() for raw in tape.values()])
+    previous_report = json.loads(row[3])
+    prior = previous_report.get("evaluation")
+    if prior and previous_report["ledger"] != report["ledger"][: len(previous_report["ledger"])]:
+        raise ConflictError("Recorded trades changed during replay. Start a new experiment.")
+    report["evaluation"] = evaluate(snap, report["ledger"], prior)
     report.update(received=now, lag_seconds=now - report["last"] - 300)
     with managed_connection(db_path) as db:
         changed = db.execute(
@@ -265,3 +271,25 @@ def append(key: str, body: Batch, db_path: DbPathDep) -> Record:
             raise ConflictError("Run changed. Refresh before retrying")
         db.executemany("INSERT INTO forward_bars VALUES(?,?,?,?)", added)
     return report
+
+
+@router.post("/{key}/evaluate")
+def review(key: str, db_path: DbPathDep) -> Record:
+    """Backfill a saved M11 run without modifying its feed or replaying prices."""
+    with managed_connection(db_path) as db:
+        row = db.execute(
+            "SELECT snapshot,report,revision FROM forward_runs WHERE id=?", (key,)
+        ).fetchone()
+        if not row:
+            raise NotFoundError("Unknown experiment")
+        report = json.loads(row[1])
+        assessment = evaluate(json.loads(row[0]), report.get("ledger", []))
+        if report.get("evaluation") != assessment:
+            report["evaluation"] = assessment
+            changed = db.execute(
+                "UPDATE forward_runs SET report=?,revision=revision+1 WHERE id=? AND revision=?",
+                (json.dumps(report), key, row[2]),
+            )
+            if not changed.rowcount:
+                raise ConflictError("Run changed. Refresh before retrying")
+    return assessment

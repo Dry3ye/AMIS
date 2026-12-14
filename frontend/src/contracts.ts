@@ -136,6 +136,14 @@ export const API_ENDPOINTS: EndpointContract[] = [
     response: null,
   },
   {
+    path: "/api/v1/forward/{key}/evaluate",
+    method: "POST",
+    operationId: "review_api_v1_forward__key__evaluate_post",
+    successStatus: "200",
+    request: null,
+    response: null,
+  },
+  {
     path: "/api/v1/forward/{key}/stop",
     method: "POST",
     operationId: "stop_api_v1_forward__key__stop_post",
