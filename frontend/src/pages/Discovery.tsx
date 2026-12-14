@@ -10,6 +10,11 @@ import "./Discovery.css";
 type Saved = { rule_id: string; label: string };
 type Rule = {
   trigger: string;
+  bias?: string;
+  structure?: string;
+  zone?: string;
+  stop_mode?: string;
+  management?: string;
   confirmation?: string;
   wait_bars?: number;
   lookback: number;
@@ -44,6 +49,7 @@ const defaults = {
   name: "Session discovery",
   dataset_id: "",
   seed_rule: "",
+  explore_context: false,
   seed: 42,
   candidates: 12,
   minutes: 60,
@@ -128,7 +134,8 @@ function rowsTable(rows: Entry[], onSeed: (r: Entry) => void) {
                   <p>
                     {r.rule.session} · {r.rule.direction} · {r.rule.location}
                     <br />
-                    {r.rule.stop_atr} ATR stop · {r.rule.target_r}R target
+                    {[r.rule.bias,r.rule.structure,r.rule.zone].filter(Boolean).join(" · ")}{" "}
+                    {r.rule.stop_mode === "candle" ? "Wick stop" : r.rule.stop_atr+" ATR stop"} · {r.rule.target_r}R target · {r.rule.management ?? "fixed"}
                     <br />
                     {r.rule_id}
                     <br />
@@ -264,7 +271,7 @@ export function Discovery() {
     }
   }
   function input(
-    key: Exclude<keyof typeof defaults, "name" | "seed_rule" | "dataset_id">,
+    key: Exclude<keyof typeof defaults, "name" | "seed_rule" | "dataset_id" | "explore_context">,
     label: string,
     min: number,
     max: number,
@@ -297,6 +304,7 @@ export function Discovery() {
         ...study.inputs.plan,
         coverage: study.inputs.plan.coverage * 100,
         seed_rule: r.rule_id,
+        explore_context: false,
         name: r.rule.trigger + " follow-up",
       });
     document.getElementById("search-name")?.focus();
@@ -369,7 +377,7 @@ export function Discovery() {
               <select
                 value={plan.seed_rule}
                 onChange={(e) =>
-                  setPlan({ ...plan, seed_rule: e.target.value })
+                  setPlan({ ...plan, seed_rule: e.target.value, explore_context: false })
                 }
               >
                 <option value="">Generate from scratch</option>
@@ -385,6 +393,13 @@ export function Discovery() {
             {input("minutes", "Time budget (minutes)", 1, 720)}
             {input("seed", "Random seed", 0, 2147483647)}
           </div>
+          {!plan.seed_rule && (
+            <label className="study-caption">
+              <input type="checkbox" checked={plan.explore_context ?? false}
+                onChange={e => setPlan({...plan, explore_context: e.target.checked})} />
+              Explore context filters, confirmations and managed exits
+            </label>
+          )}
           <details>
             <summary>
               Costs · {plan.spread_price} spread · {plan.slippage_price}{" "}

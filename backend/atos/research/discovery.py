@@ -18,6 +18,7 @@ class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=80)
     dataset_id: str = Field(min_length=1, max_length=128)
+    explore_context: bool = False
     seed_rule: str | None = Field(None, pattern=r"^studio\.[a-f0-9]{16}$")
     seed: int = Field(42, ge=0, le=2**31 - 1, strict=True)
     candidates: int = Field(12, ge=4, le=128, strict=True)
@@ -44,7 +45,9 @@ SPACE: dict[str, tuple[Any, ...]] = {
 }
 
 
-def propose(seed: int, base: Rule | None, rows: list[dict[str, Any]]) -> tuple[Rule, str | None]:
+def propose(
+    seed: int, base: Rule | None, rows: list[dict[str, Any]], *, explore_context: bool = False
+) -> tuple[Rule, str | None]:
     """The first four explore distinct families. Later proposals mutate leaders or restart."""
     if not rows and base:
         return base, None
@@ -75,6 +78,30 @@ def propose(seed: int, base: Rule | None, rows: list[dict[str, Any]]) -> tuple[R
                     t for t in SPACE["trigger"] if t not in {r["rule"]["trigger"] for r in rows}
                 ]
                 data["trigger"] = families[0]
+        if explore_context and base is None and parent is None:
+            # Add only one context constraint per restart to limit sparsity.
+            field, setting = rng.choice(
+                [
+                    ("bias", "M15"),
+                    ("bias", "H1"),
+                    ("zone", "retest"),
+                    ("structure", "bos"),
+                    ("structure", "choch"),
+                ]
+            )
+            data[field] = setting
+            data["stop_mode"] = rng.choice(("atr", "candle"))
+            data["management"] = rng.choice(("fixed", "breakeven", "half", "half_be"))
+            if rng.choice((False, True)):
+                data.update(
+                    version="v2",
+                    confirmation=rng.choice(("close_break", "engulfing", "fvg", "fvg_retest")),
+                    wait_bars=rng.choice((3, 6, 12)),
+                )
+        if data.get("management", "fixed") != "fixed" and data["target_r"] <= 1:
+            continue
+        if data.get("stop_mode") == "candle":
+            data["stop_atr"] = base.stop_atr if base else 1.5
         rule = Rule.model_validate(data)
         if rule.key not in seen:
             return rule, parent["rule_id"] if parent else None

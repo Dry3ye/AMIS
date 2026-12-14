@@ -646,7 +646,7 @@ export const API_COMPONENTS: ComponentContract[] = [
     name: "Plan",
     kind: "object",
     required: ["dataset_id", "name"],
-    properties: {"candidates": "integer", "coverage": "number", "dataset_id": "string", "fee_per_fill_usd": "number", "minutes": "integer", "name": "string", "seed": "integer", "seed_rule": "null|string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
+    properties: {"candidates": "integer", "coverage": "number", "dataset_id": "string", "explore_context": "boolean", "fee_per_fill_usd": "number", "minutes": "integer", "name": "string", "seed": "integer", "seed_rule": "null|string", "slippage_price": "number", "spread_price": "number"} as Record<string, string>,
   },
   {
     name: "PreviewRequest",
@@ -676,7 +676,7 @@ export const API_COMPONENTS: ComponentContract[] = [
     name: "Rule",
     kind: "object",
     required: [],
-    properties: {"confirmation": "string", "direction": "string", "location": "string", "lookback": "integer", "session": "string", "stop_atr": "number", "target_r": "number", "threshold": "number", "trigger": "string", "version": "string", "wait_bars": "integer"} as Record<string, string>,
+    properties: {"bias": "string", "confirmation": "string", "direction": "string", "location": "string", "lookback": "integer", "management": "string", "session": "string", "stop_atr": "number", "stop_mode": "string", "structure": "string", "target_r": "number", "threshold": "number", "trigger": "string", "version": "string", "wait_bars": "integer", "zone": "string"} as Record<string, string>,
   },
   {
     name: "RunListItem",

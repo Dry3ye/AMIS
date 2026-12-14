@@ -5,7 +5,7 @@ Design constraints this module exists to enforce:
 - **No look-ahead.** A strategy producing a signal on bar *i* uses only bars
   ``0..i``. The fill happens on bar *i+1* (``next_open``) or on bar *i*'s close
   (``signal_close``, labelled comparison mode).
-- **One position per instrument**, no pyramiding and no partial fills.
+- **One position per instrument**, no pyramiding, optional half exit at 1R.
 - **Linked exits.** A stop and target are attached at entry; whichever executes
   closes the trade exactly once. There is never an orphan exit.
 - **Gap before touch.** If a bar opens beyond the stop, the exit reference is the
@@ -296,6 +296,10 @@ class _OpenPosition:
     entry_spread: float = 0.0
     entry_slippage: float = 0.0
     entry_fee: float = 0.0
+    original_stop: float = 0.0
+    management: str = "fixed"
+    milestone: float | None = None
+    partial: tuple[datetime, float, FillPrice] | None = None
     entry_bar: int = 0
     entry_flags: list[str] = field(default_factory=list)
 
@@ -520,6 +524,7 @@ class SessionSimulator:
             )
             return
         if target_gap is not None:
+            self._manage(position, bar)
             self._close(position, bar, target_gap, "target", ["gap_through_target"])
             return
         self._touch_exit(position, bar)
@@ -542,13 +547,31 @@ class SessionSimulator:
             if position.side == "long"
             else bar.low <= position.target_price
         )
-        if stop_touched and target_touched:
+        level = position.milestone
+        hit = level is not None and (
+            bar.high >= level if position.side == "long" else bar.low <= level
+        )
+        if hit and not stop_touched:
+            self._manage(position, bar)
+        if stop_touched and (target_touched or hit):
             self._result.ambiguous_bars += 1
             self._close(position, bar, position.stop_price, "stop", ["ambiguous_exit"])
         elif stop_touched:
             self._close(position, bar, position.stop_price, "stop", [])
         elif target_touched:
             self._close(position, bar, position.target_price, "target", [])
+
+    def _manage(self, p: _OpenPosition, bar: SessionBar) -> None:
+        # Only after testing the original protective stop for this candle.
+        level = p.milestone
+        if level is None:
+            return
+        p.milestone = None
+        if p.management in ("half", "half_be"):
+            fill = self._fill_for(p.side, level, is_exit=True, quantity=p.quantity / 2)
+            p.partial = (bar.timestamp, level, fill)
+        if p.management in ("breakeven", "half_be"):
+            p.stop_price = snap_to_tick(p.entry_price, self.economics.tick_size)
 
     def _gap_exit(
         self, position: _OpenPosition, bar: SessionBar
@@ -568,10 +591,29 @@ class SessionSimulator:
         reason: str,
         flags: list[str],
     ) -> None:
-        fill = self._fill_for(position.side, reference, is_exit=True, quantity=position.quantity)
-        exit_spread, exit_slippage = self._usd(fill, position.quantity)
+        if position.management in ("breakeven", "half_be") and position.milestone is None:
+            flags = [*flags, "breakeven_armed"]
+        qty = position.quantity / 2 if position.partial else position.quantity
+        fill = self._fill_for(position.side, reference, is_exit=True, quantity=qty)
+        exit_spread, exit_slippage = self._usd(fill, qty)
+        price, fees = fill.price, fill.fee_usd
+        if position.partial:
+            time, first_ref, first = position.partial
+            spread, slip = self._usd(first, qty)
+            exit_spread += spread
+            exit_slippage += slip
+            fees += first.fee_usd
+            flags = [
+                *flags,
+                "half_exit",
+                f"half_at={time.isoformat()}",
+                f"half_price={first.price}",
+                f"final_price={price}",
+            ]
+            reference = (reference + first_ref) / 2
+            price = (price + first.price) / 2
         stop_fill = self._fill_for(
-            position.side, position.stop_price, is_exit=True, quantity=position.quantity
+            position.side, position.original_stop, is_exit=True, quantity=position.quantity
         )
         realised = (
             abs(position.entry_price - stop_fill.price)
@@ -579,7 +621,7 @@ class SessionSimulator:
             * self.economics.multiplier
         )
         realised += position.entry_spread + position.entry_slippage + exit_spread + exit_slippage
-        realised += position.entry_fee + fill.fee_usd
+        realised += position.entry_fee + fees
         trade = Trade(
             trade_index=len(self._result.trades) + 1,
             instrument_id=self.economics.instrument_id,
@@ -593,8 +635,8 @@ class SessionSimulator:
             entry_reference=position.entry_reference,
             exit_reference=reference,
             entry_price=position.entry_price,
-            exit_price=fill.price,
-            stop_price=position.stop_price,
+            exit_price=price,
+            stop_price=position.original_stop,
             target_price=position.target_price,
             quantity=position.quantity,
             multiplier=self.economics.multiplier,
@@ -602,7 +644,7 @@ class SessionSimulator:
             entry_slippage=position.entry_slippage,
             exit_spread=exit_spread,
             exit_slippage=exit_slippage,
-            fees=position.entry_fee + fill.fee_usd,
+            fees=position.entry_fee + fees,
             planned_risk=position.planned_risk,
             planned_risk_with_costs=position.planned_risk_with_costs,
             realised_risk=max(realised, 0.0),
@@ -677,7 +719,33 @@ class SessionSimulator:
                 _rejected(signal, reason or "zero_quantity", signal.signal_time)
             )
             return
+        mode = signal.metadata.get("management", "fixed")
+        level = None
+        if mode != "fixed":
+            long = signal.side == "long"
+            level = snap_to_tick(
+                fill.price + (1 if long else -1) * abs(fill.price - stop), self.economics.tick_size
+            )
+            if not (fill.price < level < target if long else target < level < fill.price):
+                self._result.rejections.append(
+                    _rejected(signal, "invalid_1r_level", signal.signal_time)
+                )
+                return
+            if mode in ("half", "half_be"):
+                steps = quantity / 2 / self.economics.quantity_step
+                if (
+                    quantity / 2 < self.economics.minimum_quantity
+                    or abs(steps - round(steps)) > 1e-8
+                ):
+                    self._result.rejections.append(
+                        _rejected(signal, "unsplittable_quantity", signal.signal_time)
+                    )
+                    return
+                planned_with_costs += self.costs.fee_per_fill_usd
         self._position = _OpenPosition(
+            original_stop=stop,
+            management=mode,
+            milestone=level,
             side=signal.side,
             model=signal.model,
             session_name=signal.session_name,
@@ -746,6 +814,11 @@ class SessionSimulator:
         unrealised = (
             (worst - position.entry_price) * sign * position.quantity * self.economics.multiplier
         )
+        if position.partial:
+            first = position.partial[2]
+            unrealised += (
+                first.price - worst
+            ) * sign * position.quantity / 2 * self.economics.multiplier - first.fee_usd
         unrealised -= position.entry_spread + position.entry_slippage + position.entry_fee
         mark = self._equity + unrealised
         self._mark_peak = max(self._mark_peak, mark)
@@ -765,7 +838,7 @@ class SessionSimulator:
                 "model": self._position.model,
                 "entry_time": self._position.entry_time.isoformat(),
                 "entry_price": self._position.entry_price,
-                "quantity": self._position.quantity,
+                "quantity": self._position.quantity / (2 if self._position.partial else 1),
                 "stop_price": self._position.stop_price,
                 "target_price": self._position.target_price,
             }

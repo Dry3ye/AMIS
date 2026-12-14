@@ -1,14 +1,17 @@
 """Versioned, closed-vocabulary strategies over completed bars only."""
 
 import hashlib
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from atos.domain.sessions import SessionWindow
+from atos.research.session_sim import SessionBar, Signal
 from atos.strat.session.config import SessionConfig
+from atos.strat.session.context import aligned
 from atos.strat.session.indicators import atr
 from atos.strat.session.rules import ModelCandidate, ModelContext
 from atos.strat.session.strategy import SessionStrategy
@@ -31,8 +34,18 @@ class Rule(BaseModel):
     )
     wait_bars: int = Field(0, ge=0, le=24, exclude_if=lambda v: v == 0)
 
+    bias: Literal["off", "M15", "H1"] = Field("off", exclude_if=lambda v: v == "off")
+    structure: Literal["off", "bos", "choch"] = Field("off", exclude_if=lambda v: v == "off")
+    zone: Literal["off", "retest"] = Field("off", exclude_if=lambda v: v == "off")
+    stop_mode: Literal["atr", "candle"] = Field("atr", exclude_if=lambda v: v == "atr")
+    management: Literal["fixed", "breakeven", "half", "half_be"] = Field(
+        "fixed", exclude_if=lambda v: v == "fixed"
+    )
+
     @model_validator(mode="after")
     def consistent(self) -> Self:
+        if self.management != "fixed" and self.target_r <= 1:
+            raise ValueError("1R management requires a final target above 1R")
         if self.version == "v1":
             if self.confirmation != "none" or self.wait_bars:
                 raise ValueError("v1 requires no confirmation and zero wait")
@@ -52,6 +65,19 @@ class Rule(BaseModel):
             if self.version == "v1"
             else f" then {self.confirmation} within {self.wait_bars} bars"
         )
+        if any(
+            (
+                self.bias != "off",
+                self.structure != "off",
+                self.zone != "off",
+                self.stop_mode != "atr",
+                self.management != "fixed",
+            )
+        ):
+            sequence += (
+                f" [{self.bias}, {self.structure}, zone {self.zone}, "
+                f"{self.stop_mode}, {self.management}]"
+            )
         return (
             f"{self.trigger}{sequence} over {self.lookback} bars with {self.location} location "
             f"has positive mean net R in {self.session} ({self.direction})."
@@ -93,11 +119,55 @@ class StudioStrategy(SessionStrategy):
         self.key = rule.key
         self.pending: dict[tuple[str, str], Pending] = {}
 
+        self.prior: list[SessionBar] = []
+        self.current: SessionBar | None = None
+
+    def __call__(self, index: int, bars: Sequence[SessionBar]) -> list[Signal]:
+        self.current = bars[index]
+        if self.rule.bias != "off" or self.rule.structure != "off" or self.rule.zone != "off":
+            self.prior = [bars[j] for j in range(max(index - 48, 0), index)]
+        return super().__call__(index, bars)
+
+    def _setup(self, ctx: ModelContext, when: datetime) -> list[ModelCandidate]:
+        matches = self._candidates(ctx)
+        r = self.rule
+        if (
+            matches
+            and self.current
+            and not aligned(
+                self.prior,
+                when,
+                self.current,
+                matches[0].side == "long",
+                r.bias,
+                r.structure,
+                r.zone == "retest",
+            )
+        ):
+            return []
+        return matches
+
     def _window_candidates(
         self, ctx: ModelContext, key: tuple[str, str], when: datetime
     ) -> list[ModelCandidate]:
+        matches = self._sequence(ctx, key, when)
+        if not matches:
+            return []
+        candidate = matches[0]
+        if self.rule.management != "fixed":
+            candidate.details["management"] = self.rule.management
+        if self.rule.stop_mode == "candle":
+            bar = ctx.bars[-1]
+            candidate = replace(
+                candidate, stop_anchor=bar.low if candidate.side == "long" else bar.high
+            )
+        return [candidate]
+
+    def _sequence(
+        self, ctx: ModelContext, key: tuple[str, str], when: datetime
+    ) -> list[ModelCandidate]:
         if self.rule.version == "v1":
-            return self._candidates(ctx)
+            return self._setup(ctx, when)
         # Keep independent clocks for overlapping session windows.
         for old in list(self.pending):
             if old[0] == key[0] and old != key:
@@ -110,7 +180,7 @@ class StudioStrategy(SessionStrategy):
             del self.pending[key]
             state = None
         if state is None:
-            setup = self._candidates(ctx)
+            setup = self._setup(ctx, when)
             if setup:
                 self.pending[key] = Pending(setup[0].side, i, when)
             return []

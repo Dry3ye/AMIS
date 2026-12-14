@@ -63,10 +63,12 @@ it("starts a discovery job with the selected data and displays failed screens", 
   fireEvent.change(screen.getByLabelText("Dataset"), {
     target: { value: "gold" },
   });
+  fireEvent.click(screen.getByLabelText(/Explore context filters/));
   fireEvent.click(screen.getByRole("button", { name: "Start discovery" }));
   expect(await screen.findByText("Small sample")).toBeTruthy();
   expect(plan).toMatchObject({
     coverage: 0.8,
+    explore_context: true,
     dataset_id: "gold",
     seed_rule: null,
   });

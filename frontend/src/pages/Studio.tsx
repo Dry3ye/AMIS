@@ -1,3 +1,4 @@
+import { RuleBoard, extras } from "./RuleBoard";
 import { IdeaBuilder } from "./IdeaBuilder";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -18,7 +19,7 @@ const defaults = {
   stop_atr: 1.5,
   target_r: 1.5,
 };
-export type Rule = typeof defaults & { confirmation?: string; wait_bars?: number };
+export type Rule = typeof defaults & Partial<Record<keyof typeof extras, string>> & { confirmation?: string; wait_bars?: number };
 const confirmations: Record<string, string> = {
   none: "Immediate signal",
   fvg: "Fair value gap",
@@ -124,7 +125,11 @@ export function Studio() {
           rule.direction,
           rule.session,
           rule.location,
-          rule.stop_atr + " ATR stop",
+          rule.bias ?? "No bias",
+          rule.structure ?? "Any structure",
+          rule.zone ?? "Any zone",
+          rule.stop_mode === "candle" ? "Wick stop" : rule.stop_atr + " ATR stop",
+          rule.management ?? "Fixed exit",
           rule.target_r + "R target",
           "Costs " + costs.join(" / "),
         ].join(" · "),
@@ -337,12 +342,12 @@ export function Studio() {
             {rule.confirmation && numeric("wait_bars", "Confirm within · bars", minimumWait(rule.confirmation), 24)}
             {pick("direction", "Direction", ["both", "long", "short"])}
             {pick("session", "Session", ["both", "London", "NewYork"])}
-            {pick("location", "Range location", ["any", "value", "extension"])}
             {numeric("lookback", "Lookback N · bars", 3, 48)}
             {numeric("threshold", "Minimum move · ATR", 0, 5)}
-            {numeric("stop_atr", "Signal stop · ATR", 0.7, 2.5)}
-            {numeric("target_r", "Fill target · R", 0.5, 5)}
+            {rule.stop_mode !== "candle" && numeric("stop_atr", "Signal stop · ATR", 0.7, 2.5)}
+            {numeric("target_r", "Fill target · R", rule.management ? 1.000001 : 0.5, 5)}
           </div>
+          <RuleBoard rule={rule} change={setRule} locked={busy} />
           <p className="study-caption">
             {descriptions[rule.trigger]} Value buys below the previous 48-bar
             midpoint and sells above it. Extension reverses this filter. One
@@ -531,7 +536,9 @@ function JsonEditor({
               location: ["any", "value", "extension"],
             };
             if (
-              Object.keys(v).length !== Object.keys(defaults).length + (v.version === "v2" ? 2 : 0) ||
+              Object.keys(v).filter(k => !Object.hasOwnProperty.call(extras,k)).length !== Object.keys(defaults).length + (v.version === "v2" ? 2 : 0) ||
+              Object.entries(extras).some(([k, values]) => k in v && !values.slice(1).includes(v[k])) ||
+              (v.management && v.target_r <= 1) ||
               (v.version === "v2" && (
                 !Object.keys(confirmations).includes(v.confirmation) ||
                 v.confirmation === "none" ||

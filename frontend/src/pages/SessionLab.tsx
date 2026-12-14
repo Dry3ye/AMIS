@@ -617,10 +617,19 @@ function TradeTable({ trades }: { trades: TradeRow[] }) {
                 <td>{humanize(trade.model)}</td>
                 <td className={trade.side === "long" ? "positive" : "negative"}>{trade.side.toUpperCase()}</td>
                 <td className="num mono">{number(trade.entry_price, 2)}</td>
-                <td className="num mono">{number(trade.exit_price, 2)}</td>
+                <td className="num mono">{number(trade.exit_price, 2)}
+                  {trade.flags?.includes("half_exit") && (
+                    <details>
+                      <summary>50/50 average</summary>
+                      {trade.flags.filter(f => /^(half_at|half_price|final_price)=/.test(f)).map(f =>
+                        <div key={f}>{humanize(f.split("=")[0])} {f.split("=")[1]}</div>
+                      )}
+                    </details>
+                  )}
+                </td>
                 <td className={`num ${trade.net_pnl >= 0 ? "positive" : "negative"}`}>{signed(trade.net_pnl)}</td>
                 <td className="num">{trade.net_r === null ? "—" : `${number(trade.net_r, 2)}R`}</td>
-                <td>{humanize(trade.exit_reason)}</td>
+                <td>{humanize(trade.exit_reason)}{trade.flags?.includes("breakeven_armed") && " · BE armed"}</td>
               </tr>
             ))}
           </tbody>

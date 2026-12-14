@@ -44,3 +44,47 @@
     grid-template-columns: 1fr;
   }
 }
+.rule-board {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.rule-palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.rule-palette strong, .rule-palette button {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.rule-palette button, .rule-drop span {
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+}
+.rule-palette button {
+  width: 100%;
+  text-align: left;
+  cursor: grab;
+}
+.rule-palette button:hover, .rule-palette button[aria-pressed="true"] {
+  color: #78e6c3;
+  background: #14332c;
+  border-color: #52b997;
+}
+.rule-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  padding: 16px;
+  border: 1px dashed #52b997;
+  border-radius: 8px;
+  font-size: 12px;
+}

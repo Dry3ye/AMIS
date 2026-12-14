@@ -230,7 +230,7 @@ def execute(db: Path, key: str) -> None:
                 status = outcome = "budget_exhausted"
                 break
             if i < plan.candidates:
-                rule, parent = propose(plan.seed, base, rows)
+                rule, parent = propose(plan.seed, base, rows, explore_context=plan.explore_context)
                 stage = "train"
             else:
                 if job.inputs["context"]["fixture"]:

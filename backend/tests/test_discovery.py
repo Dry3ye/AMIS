@@ -183,3 +183,17 @@ def test_checkpoint_recovery(db_path, monkeypatch):
     d.execute(db_path, key)
     assert first.key not in calls and len(calls) == 3
     assert len(d.history(db_path, key)) == 4
+
+
+def test_context_campaign(client, settings):
+    seed(settings.db_path)
+    response = client.post(URL, json={**P.model_dump(), "explore_context": True}, headers=H)
+    assert response.status_code == 202
+    detail = client.get(URL + "/" + response.json()["id"], headers=H).json()
+    assert detail["status"] == "completed", detail
+    assert len(detail["rows"]) == 4
+    for row in detail["rows"]:
+        rule = row["rule"]
+        assert {"bias", "structure", "zone"}.intersection(rule)
+        data = client.get("/api/v1/research/runs/" + row["run_id"]).json()
+        assert data["manifest"]["manifest"]["rule"] == rule

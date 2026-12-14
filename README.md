@@ -2,6 +2,9 @@
 
 A local-first trading research platform with an event-sourced kernel, historical-data import,
 and a hypothesis-first research protocol. The autonomous bot is planned but not implemented yet.
+
+[Strategy blocks and managed exits](Documentation/M9-Strategy-Blocks.md) combine closed-candle context with partial exits in Studio and Discovery Lab.
+
 [Ordered strategy confirmations](Documentation/M8-Sequences.md) add candle confirmations and fair value gap retests to AI drafts and manual rules.
 
 [AI Strategy Builder and Discovery Lab](Documentation/M7-Discovery.md) turn notes, captions or selected chart frames into reviewed M5 rules and search for variations.

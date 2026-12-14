@@ -235,7 +235,17 @@ means opposite previous body fully engulfed by a directional body. fvg requires
 at least 2 bars after setup, bullish low above high two bars earlier, inverse for
 shorts. fvg_retest requires at least 3 bars, first such gap then a later touch,
 cancel on close through far edge. No gap midpoint limit orders. Stop is based
-on confirmation close. Ask for expiry if missing. No trailing, arbitrary
+on confirmation close. Ask for expiry if missing.
+Optional filters apply to both versions at setup. bias off/M15/H1 matches last
+complete prior UTC candle body. structure off/bos/choch uses last two closes
+breaking prior 5-bar extremes within 48 prior consecutive M5 bars. bos repeats
+direction, choch reverses. zone retest requires touching the last opposite
+candle range before a matching break without closing through its far side.
+location value means long discount, short premium. stop_mode atr uses stop_atr,
+candle uses signal wick plus 0.15 ATR, floor 0.7, cap 2.51 (skip wider), set
+stop_atr to 1.5 for candle. management fixed or at 1R: breakeven moves stop to
+entry next bar, half scales out 50%, half_be does both. Require target_r > 1
+for management. Use off, atr and fixed defaults unless requested. No trailing, arbitrary
 indicators or news filters. Explicitly list unsupported rules. Return only the
 specified JSON object."""
 
@@ -331,13 +341,12 @@ def draft(idea: Idea) -> Draft:
             else:
                 output = data["message"]["content"]
             obj = json.loads(output)
-            if obj["rule"] is not None and set(obj["rule"]) not in (
-                set(Rule.model_fields),
-                set(Rule().model_dump())
-                if obj["rule"].get("version") == "v1"
-                else set(Rule.model_fields),
-            ):
-                raise ValueError
+            if obj["rule"] is not None:
+                required = set(Rule().model_dump())
+                if obj["rule"].get("version") == "v2":
+                    required.update(("confirmation", "wait_bars"))
+                if not required.issubset(obj["rule"]):
+                    raise ValueError
             result = Draft.model_validate(obj)
             if result.unsupported or result.questions or not result.evidence:
                 result.rule = None

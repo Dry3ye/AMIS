@@ -86,3 +86,27 @@ it("loads a sequence without submitting and returns to the original v1 shape", a
   expect(read()).not.toHaveProperty("wait_bars");
   expect(fetch.mock.calls.length).toBe(before);
 });
+
+it("combines dragged and clicked blocks in the saved definition", async () => {
+  window.history.pushState({}, "", "/studio");
+  let saved: Record<string, unknown> | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/options")) return Response.json({ providers: [], links: false, audio: false });
+    if (url.endsWith("/rules") && init.method === "POST") {
+      saved = JSON.parse(String(init.body)).rule;
+      return Response.json(["sample"]);
+    }
+    return Response.json([]);
+  }));
+  render(<App />);
+  await screen.findByText(/AI needs a model/);
+  const transfer = new Map<string, string>();
+  const dataTransfer = { setData: transfer.set.bind(transfer), getData: transfer.get.bind(transfer) };
+  fireEvent.dragStart(screen.getByText("M15 body"), { dataTransfer });
+  fireEvent.drop(screen.getByText("Active rule"), { dataTransfer });
+  for (const title of ["BOS", "Zone retest", "Signal wick", "Half + break-even", "Buy discount · sell premium"]) {
+    fireEvent.click(screen.getByText(title));
+  }
+  fireEvent.click(screen.getByText("Save version"));
+  expect(saved).toMatchObject({bias:"M15",structure:"bos",zone:"retest",stop_mode:"candle",management:"half_be",location:"value"});
+});
