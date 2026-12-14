@@ -48,6 +48,8 @@ def test_activation(client, run, monkeypatch):
         assert send(bad).is_error
     assert send(bar, bar).is_error
     result = send(bar).json()
+    assert result["evaluation"]["stage"] == "excluded"
+    assert client.get(url, headers=H).json()["paper"]["evaluation"] == result["evaluation"]
     assert send(bar).json() == result
     assert send(dict(bar, close=2401)).status_code == 409
     assert send(dict(bar, ts=t + 600)).json()["gaps"] == 1
@@ -125,3 +127,15 @@ def test_mt5_read_only(monkeypatch):
         dict(ts=300, open=10.5, high=11.5, low=8.5, close=9.5)
     ]
     assert events == ["shutdown"]
+
+
+def test_saved_review(client, run):
+    url = URL + "/" + run["id"]
+    client.post(url + "/stop", headers=H).raise_for_status()
+    assert client.post(url + "/evaluate").status_code == 403
+    result = client.post(url + "/evaluate", headers=H).raise_for_status().json()
+    assert result["stage"] == "excluded"
+    assert client.post(url + "/evaluate", headers=H).json() == result
+    saved = client.get(url, headers=H).json()
+    assert saved["state"] == "stopped"
+    assert saved["paper"] == {"evaluation": result}

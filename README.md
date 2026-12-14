@@ -3,6 +3,8 @@
 A local-first trading research platform with an event-sourced kernel, historical-data import,
 and a hypothesis-first research protocol. The autonomous bot is planned but not implemented yet.
 
+[M12 paper evaluation](Documentation/M12-Evaluation.md) monitors closed trades, tests robustness and records paper promotions, warnings and retirements.
+
 [M11 Forward Lab](Documentation/M11-Forward.md) compares historical M5 results with persistent paper runs from a CSV or local MT5 terminal.
 
 [M10 Atlas discovery](Documentation/M10-Atlas.md) searches local source records and tests a shared candidate across up to three instruments.

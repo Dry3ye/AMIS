@@ -1,3 +1,4 @@
+import { PaperReview, type Review } from "./PaperReview";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../components/UI";
@@ -29,7 +30,7 @@ type Run = Rule & {
   baseline: Stats;
   windows: (Stats & { decision: string })[];
   gated_pnl: number;
-  paper: Partial<Stats>;
+  paper: Partial<Stats> & { evaluation?: Review };
   costs: Record<string, number>;
   revision: string;
 };
@@ -62,10 +63,12 @@ function Summary({ name, row }: { name: string; row: Stats }) {
 
 function Experiment({
   run,
+  review,
   stop,
   busy,
 }: {
   run: Run;
+  review: () => void;
   stop: () => void;
   busy: boolean;
 }) {
@@ -81,6 +84,17 @@ function Experiment({
         {run.fixture ? "· Synthetic history" : ""}
       </div>
       <h2>{run.label}</h2>
+      {run.paper.evaluation ? (
+        <PaperReview result={run.paper.evaluation} />
+      ) : (
+        <button
+          className="button button-compact"
+          disabled={busy}
+          onClick={review}
+        >
+          Evaluate saved run
+        </button>
+      )}
       <p>
         {run.dataset_id} · Starts {utc(run.starts_at)} UTC · Spread{" "}
         {run.costs.spread_price} · Slippage {run.costs.slippage_price} · USD{" "}
@@ -301,6 +315,7 @@ export function Forward() {
           key={run.id}
           run={run}
           busy={busy}
+          review={() => void post("/" + run.id + "/evaluate")}
           stop={() => void post("/" + run.id + "/stop")}
         />
       ))}
