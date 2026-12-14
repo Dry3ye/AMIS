@@ -83,7 +83,7 @@ export function Overview() {
   return <>
     <PageHeader eyebrow="RESEARCH WORKSPACE / OVERVIEW" title="Research overview" description="Your strategy research, all in one place." actions={<>
       <button className="button button-secondary" type="button" onClick={refresh} aria-busy={isRefreshing}><RefreshCw size={15} aria-hidden="true" className={isRefreshing ? "spin" : ""} /> Refresh</button>
-      <Link className="button button-primary" to="/backtest"><Plus size={16} aria-hidden="true" /> New backtest</Link>
+      <Link className="button button-primary" to="/studio"><Plus size={16} aria-hidden="true" /> New backtest</Link>
     </>} />
 
     <div className="section-line"><span><i /> WORKSPACE SNAPSHOT <b>/ 01</b></span><span>RECORDED RESEARCH DATA</span></div>

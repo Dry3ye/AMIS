@@ -373,12 +373,15 @@ def size_quantity(
         per_unit_loss = abs(entry_price - stop_price) * economics.multiplier
         per_unit_costs = (
             2 * (costs.half_spread() + costs.slip_per_unit(entry_price)) * economics.multiplier
-            + costs.fee_per_fill_usd
         )
         denominator = per_unit_loss + per_unit_costs
         if denominator <= 0:
             return 0.0, 0.0, 0.0, "invalid_stop_distance"
-        raw = policy.risk_usd / denominator
+        # Fees are fixed per fill, independent of the number of units.
+        available = policy.risk_usd - 2 * costs.fee_per_fill_usd
+        if available <= 0:
+            return 0.0, 0.0, 0.0, "below_minimum_quantity"
+        raw = available / denominator
         quantity = round(math.floor(raw / step + 1e-9) * step, 10)
         capped = round(math.floor(policy.max_exposure_units / step + 1e-9) * step, 10)
         if quantity > capped:

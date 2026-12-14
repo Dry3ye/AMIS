@@ -1,0 +1,43 @@
+.result-page {
+  min-width: 0;
+  font-size: 13px;
+  color: #adc5bb;
+}
+.result-page p {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.result-note,
+.result-page [role="alert"] {
+  color: #ffce88;
+}
+.result-card,
+.result-stats > div {
+  background: #0c1916;
+  border: 1px solid #263e36;
+  border-radius: 10px;
+  padding: 17px;
+}
+.result-card,
+.result-stats {
+  margin: 18px 0;
+}
+.result-stats {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
+}
+.result-stats strong {
+  display: block;
+  color: #ebfff7;
+  font: 500 19px var(--mono);
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.level-key {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  font: 12px var(--mono);
+}

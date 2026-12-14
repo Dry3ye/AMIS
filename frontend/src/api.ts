@@ -102,7 +102,7 @@ export async function requestMt5Demo(signal: AbortSignal): Promise<Mt5DemoSnapsh
 /* ------------------------------------------------------------------ */
 
 export interface RunInput {
-  instrument_id: "XAUUSD" | "US30" | "US100";
+  instrument_id: "XAUUSD" | "US30" | "US100" | "GBPUSD" | "EURUSD";
   dataset_id: string | null;
   use_fixture: boolean;
   model: "auto" | SessionModel;

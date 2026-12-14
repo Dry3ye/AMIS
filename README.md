@@ -1,29 +1,35 @@
-# AMIS — Automated Market Intelligence System
+# AMIS 1.0 · Automated Market Intelligence System
 
-A local-first trading research platform with an event-sourced kernel, historical-data import,
-and a hypothesis-first research protocol. The autonomous bot is planned but not implemented yet.
+A local research app for building trading rules, backtesting historical prices and tracking paper experiments. The Studio workflow supports GBP/USD, EUR/USD, gold, US30 and US100 on five-minute candles. No broker credentials, AI account or separate Atlas checkout are required.
 
-[M10 Atlas discovery](Documentation/M10-Atlas.md) searches local source records and tests a shared candidate across up to three instruments.
+## Autonomous research
 
-[Strategy blocks and managed exits](Documentation/M9-Strategy-Blocks.md) combine closed-candle context with partial exits in Studio and Discovery Lab.
+Run `bash amis.sh --ai` with Python 3.12 on Ubuntu, open [Discovery Lab](http://127.0.0.1:8000/discovery) and enable **Autonomous AI research**. Local optimisation, training-only model ranking, later-date checks and experiment tracking work without an API key. Ollama and OpenAI are optional. [Setup and evaluation guide](Documentation/AI-Research.md).
 
-[Ordered strategy confirmations](Documentation/M8-Sequences.md) add candle confirmations and fair value gap retests to AI drafts and manual rules.
+## Start on Ubuntu
 
-[AI Strategy Builder and Discovery Lab](Documentation/M7-Discovery.md) turn notes, captions or selected chart frames into reviewed M5 rules and search for variations.
+Install Python 3.11 or 3.12 with venv, Node.js 20 or newer and npm. From the extracted AMIS folder run
 
+```bash
+bash amis.sh
+```
 
-[Market Data downloads](Documentation/M7-History.md) retrieves paired Dukascopy quotes and builds five-minute history.
+Open [Strategy Studio](http://127.0.0.1:8000/studio). The first start installs the locked dependencies and builds the web app. Later starts reuse the installation. The API and UI share one local address. Keep the terminal open. Use Ctrl+C to stop and the same command to restart.
 
-[Strategy Studio](Documentation/M7-Studio.md) lets you define M5 strategies and generate alternatives.
+If you already use AMIS, stop the previous server and back up the data directory before upgrading. The launcher uses the database in this checkout's data directory by default. Set ATOS_DB_PATH to an absolute path if you keep it elsewhere. The database migrates at startup. Keep the service on localhost.
 
-See [Intelligence setup and validation](Documentation/M6-Intelligence.md) to compare session strategies offline or with a model.
+## Run your first backtest
 
-> **Status: Phase 1 foundation — paper-only, not a live trading system.**
-> The deterministic kernel is implemented and tested. Historical CSV import now stores bars with
-> provenance and feeds the existing backtest path. The autonomous worker is not implemented yet;
-> the MT5 monitor remains read-only and live execution is unavailable.
+1. Open **Strategy Studio**. Select **Momentum** and click **Test my rule**. The offline gold sample exercises the workflow. It cannot tell you whether the rule works on markets.
+2. Select **Get GBP/USD starter history**. The preset covers 6–17 January 2025. Click **Download and review**, check warnings, then **Save reviewed history** and **Open in Strategy Studio**. The provider download needs internet. For your own broker prices, use **Market Data** and upload a five-minute CSV.
+3. Pick **London breakout**. Set **Risk USD per trade** to 25 for this exercise. Review spread, slippage and fees. To reproduce the sample split, set **Holdout starts** to 13 January 2025. Click **Test my rule**.
+4. Open **Development · Chart** or **Holdout · Chart**. Select any trade to see the candles and fill levels. **Export ZIP** saves the ledger, report and settings. Reopen saved results from **Run History**.
+5. Use **Edit rule** to change a copy. **Discover and compare** runs one rule and four variations with the holdout field empty. Restrict the last day to the development period before comparing variations. Keep a separate unseen period for evaluation.
+6. **Set up paper test** carries the saved rule, dataset, costs and sizing into Forward Lab. It recomputes its own baseline using the whole dataset. A separate CSV or MT5 reader provides new candles. The app sends no broker orders.
 
----
+[Read the user guide and verification results](Documentation/AMIS-1.0.md) · [Paper feeds](Documentation/M11-Forward.md) · [Evaluation rules](Documentation/M12-Evaluation.md) · [History downloads](Documentation/M7-History.md) · [Optional Atlas](Documentation/M10-Atlas.md) · [Optional AI setup](Documentation/M6-Intelligence.md)
+
+The rest of this README covers development, the underlying ATOS engine and lower-level tools.
 
 ## Architecture
 

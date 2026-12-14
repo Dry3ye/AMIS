@@ -68,7 +68,7 @@ class ImportRequest(BaseModel):
 
     dataset_id: str = Field(..., min_length=1, max_length=128)
     filename: str = Field(..., min_length=1, max_length=255)
-    instrument_id: str = Field("XAUUSD", pattern="^(XAUUSD|US30|US100)$")
+    instrument_id: str = Field("XAUUSD", pattern="^(XAUUSD|US30|US100|GBPUSD|EURUSD)$")
     timeframe: str = Field("5m", min_length=1, max_length=16)
     acknowledge_naive_utc: bool = Field(
         False,
@@ -81,7 +81,7 @@ class PreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     filename: str = Field(..., min_length=1, max_length=255)
-    instrument_id: str = Field("XAUUSD", pattern="^(XAUUSD|US30|US100)$")
+    instrument_id: str = Field("XAUUSD", pattern="^(XAUUSD|US30|US100|GBPUSD|EURUSD)$")
     timeframe: str = Field("5m", min_length=1, max_length=16)
     acknowledge_naive_utc: bool = False
     content: str
@@ -115,7 +115,7 @@ class SessionRunInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    instrument_id: str = Field("XAUUSD", pattern="^(XAUUSD|US30|US100)$")
+    instrument_id: str = Field("XAUUSD", pattern="^(XAUUSD|US30|US100|GBPUSD|EURUSD)$")
     dataset_id: str | None = None
     use_fixture: bool = False
     model: str = Field("auto")
@@ -459,7 +459,7 @@ class TargetSelectionInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    instrument_id: str = Field("XAUUSD", pattern="^(XAUUSD|US30|US100)$")
+    instrument_id: str = Field("XAUUSD", pattern="^(XAUUSD|US30|US100|GBPUSD|EURUSD)$")
     dataset_id: str | None = None
     use_fixture: bool = False
     model: str = "auto"

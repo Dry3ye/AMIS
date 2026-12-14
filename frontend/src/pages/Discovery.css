@@ -40,3 +40,8 @@
 .atlas-evidence { display: grid; gap: 12px; padding: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
 .atlas-evidence pre { white-space: pre-wrap; background: #081512; padding: 12px; }
 .atlas-evidence > * { min-width: 0; }
+.agent-box {background:#101f1c;border:1px solid #305348;border-radius:10px;margin:15px 0;padding:16px;color:#c2dfd0;font-size:13px;line-height:1.55}
+.agent-box p {margin:10px 0;color:#a0b7ad}
+.agent-box input[type=checkbox]{accent-color:#69e5bd}
+.agent-box code {color:#7ce8c8}
+.agent-box small {color:#95afa3}

@@ -19,7 +19,11 @@ const defaults = {
   stop_atr: 1.5,
   target_r: 1.5,
 };
-export type Rule = typeof defaults & Partial<Record<keyof typeof extras, string>> & { confirmation?: string; wait_bars?: number };
+export type Rule = typeof defaults &
+  Partial<Record<keyof typeof extras, string>> & {
+    confirmation?: string;
+    wait_bars?: number;
+  };
 const confirmations: Record<string, string> = {
   none: "Immediate signal",
   fvg: "Fair value gap",
@@ -36,6 +40,7 @@ type Saved = {
   parent_id: string | null;
 };
 type Trial = {
+  sample?: string;
   run_id: string;
   model: string;
   trade_count: number;
@@ -64,15 +69,32 @@ export function Studio() {
   const [data, setData] = useState<DatasetSummary[]>([]);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [rule, setRule] = useState<Rule>(defaults);
-  const [name, setName] = useState("Gold idea");
+  const [name, setName] = useState("Momentum");
   const [dataset, setDataset] = useState("");
   const [generation, setGeneration] = useState(0);
   const [costs, setCosts] = useState([0.3, 0.05, 0.05]);
+  const [first, setFirst] = useState("");
+  const [last, setLast] = useState("");
+  const [cut, setCut] = useState("");
+  const [risk, setRisk] = useState("");
   const [context, setContext] = useState("");
   const [rows, setRows] = useState<Trial[]>([]);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const chosen = data.find((d) => d.dataset_id === dataset);
+  function selectDataset(id: string, ds: DatasetSummary[]) {
+    setDataset(id);
+    setFirst("");
+    setLast("");
+    setCut("");
+    const symbol = ds.find((d) => d.dataset_id === id)?.symbol;
+    setCosts(
+      symbol === "EURUSD" || symbol === "GBPUSD"
+        ? [0.00012, 0.00002, 0]
+        : [0.3, 0.05, 0.05],
+    );
+  }
   const stop = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -94,7 +116,40 @@ export function Studio() {
                 ["5m", "m5"].includes(d.timeframe.toLowerCase()),
             )
           )
-            setDataset(selected);
+            selectDataset(selected, ds);
+          const restored = lib.find(
+            (s) =>
+              s.rule_id ===
+              new URLSearchParams(window.location.search).get("rule"),
+          );
+          const suggested = new URLSearchParams(window.location.search).get(
+            "observed_spread",
+          );
+          if (
+            selected &&
+            suggested &&
+            Number(suggested) > 0 &&
+            Number(suggested) <= 10000
+          )
+            setCosts((old) => [Number(suggested), old[1], old[2]]);
+          if (restored) {
+            load(restored);
+            const params = new URLSearchParams(window.location.search);
+            if (selected && !ds.some((d) => d.dataset_id === selected))
+              setError("Original history unavailable. Select another dataset.");
+            else {
+              const values = [
+                "spread_price",
+                "slippage_price",
+                "fee_per_fill_usd",
+              ];
+              if (values.every((k) => params.has(k)))
+                setCosts(values.map((k) => Number(params.get(k))));
+              setRisk(params.get("risk_usd") || "");
+              setFirst(params.get("first_day") || "");
+              setLast(params.get("last_day") || "");
+            }
+          }
           setSaved(lib);
         }
       })
@@ -112,6 +167,22 @@ export function Studio() {
     setError("");
   }
   async function run(mode: "save" | "single" | "discover") {
+    if (
+      mode !== "save" &&
+      ((first && last && first > last) ||
+        (cut && ((first && cut <= first) || (last && cut > last))))
+    ) {
+      setError(
+        "Choose a holdout start after the first date and within the test range.",
+      );
+      return;
+    }
+    if (mode === "discover" && cut) {
+      setError(
+        "Run one frozen rule for a holdout. Clear the split date to compare variations.",
+      );
+      return;
+    }
     stop.current = false;
     setBusy(true);
     setError("");
@@ -122,17 +193,26 @@ export function Studio() {
         [
           dataset || "Synthetic XAUUSD",
           rule.trigger,
-          rule.confirmation ? confirmations[rule.confirmation] + " within " + rule.wait_bars + " bars" : "Immediate",
+          rule.confirmation
+            ? confirmations[rule.confirmation] +
+              " within " +
+              rule.wait_bars +
+              " bars"
+            : "Immediate",
           rule.direction,
           rule.session,
           rule.location,
-          rule.average ?? "No average", rule.oscillator ?? "No oscillator",
+          rule.average ?? "No average",
+          rule.oscillator ?? "No oscillator",
           rule.bias ?? "No bias",
           rule.structure ?? "Any structure",
           rule.zone ?? "Any zone",
-          rule.stop_mode === "candle" ? "Wick stop" : rule.stop_atr + " ATR stop",
+          rule.stop_mode === "candle"
+            ? "Wick stop"
+            : rule.stop_atr + " ATR stop",
           rule.management ?? "Fixed exit",
           rule.target_r + "R target",
+          risk ? "USD " + risk + " risk" : "1 unit",
           "Costs " + costs.join(" / "),
         ].join(" · "),
       );
@@ -152,16 +232,44 @@ export function Studio() {
       for (const id of ids) {
         if (stop.current) break;
         setNote("Running " + (count + 1) + " of " + ids.length);
-        const result = await call<Trial>("trial", {
-          rule_id: id,
-          dataset_id: dataset || null,
-          spread_price: costs[0],
-          slippage_price: costs[1],
-          fee_per_fill_usd: costs[2],
-        });
-        setRows((old) => [...old, result]);
+        const ranges = cut
+          ? [
+              {
+                first_day: first || null,
+                last_day: new Date(Date.parse(cut) - 86400000)
+                  .toISOString()
+                  .slice(0, 10),
+                sample: "Development",
+              },
+              { first_day: cut, last_day: last || null, sample: "Holdout" },
+            ]
+          : [
+              {
+                first_day: first || null,
+                last_day: last || null,
+                sample: "Full test",
+              },
+            ];
+        for (const range of ranges) {
+          if (stop.current) break;
+          const result = await call<Trial>("trial", {
+            first_day: range.first_day,
+            last_day: range.last_day,
+            risk_usd: risk ? Number(risk) : null,
+            rule_id: id,
+            dataset_id: dataset || null,
+            spread_price: costs[0],
+            slippage_price: costs[1],
+            fee_per_fill_usd: costs[2],
+          });
+          setRows((old) => [...old, { ...result, sample: range.sample }]);
+        }
+        if (stop.current) break;
         count++;
       }
+      document
+        .getElementById("study-results")
+        ?.scrollIntoView?.({ block: "start" });
       setNote(
         (count === ids.length ? "Complete" : "Stopped") +
           " · " +
@@ -212,20 +320,38 @@ export function Studio() {
       <PageHeader
         eyebrow="RESEARCH WORKSPACE / STUDIO"
         title="Strategy Studio"
-        description="Build a five-minute strategy or discover variations. Research only."
+        description="Build and backtest five-minute rules. Start with sample prices or import a market."
+        actions={
+          <Link className="button button-primary" to="/data">
+            Import or download history
+          </Link>
+        }
       />
-      <IdeaBuilder
-        incoming={incoming}
-        locked={busy}
-        apply={(value, label) => {
-          setRule(value);
-          setName(label);
-          setError("");
-          setNote(
-            "AI draft loaded. Review the controls and select your dataset before testing.",
-          );
-        }}
-      />
+      <div className="studio-actions">
+        <Link className="button button-secondary" to="/data?starter=gbp">
+          Get GBP/USD starter history
+        </Link>
+        <Link className="button button-secondary" to="/runs">
+          Previous runs
+        </Link>
+      </div>
+      <details className="panel" style={{ padding: 16, marginBottom: 16 }}>
+        <summary style={{ cursor: "pointer" }}>
+          Optional · Draft from notes or video
+        </summary>
+        <IdeaBuilder
+          incoming={incoming}
+          locked={busy}
+          apply={(value, label) => {
+            setRule(value);
+            setName(label);
+            setError("");
+            setNote(
+              "AI draft loaded. Review the controls and select your dataset before testing.",
+            );
+          }}
+        />
+      </details>
       <form
         className="panel research-chat studio"
         onSubmit={(e) => {
@@ -240,7 +366,26 @@ export function Studio() {
         }}
       >
         <fieldset disabled={busy}>
+          <div className="eyebrow">01 / Choose a starting rule</div>
           <div className="studio-actions">
+            {[
+              ["London breakout", "breakout", "London"],
+              ["New York reversal", "reversion", "NewYork"],
+              ["Momentum", "momentum", "both"],
+            ].map(([label, trigger, session]) => (
+              <button
+                key={label}
+                type="button"
+                className="button button-compact"
+                onClick={() => {
+                  setRule({ ...defaults, trigger, session });
+                  setName(label);
+                  setNote("Loaded " + label);
+                }}
+              >
+                {label}
+              </button>
+            ))}
             <button
               type="button"
               className="button button-compact"
@@ -255,7 +400,9 @@ export function Studio() {
                 });
                 setName("Sweep and first gap retest");
                 setError("");
-                setNote("Example loaded. Check the dataset, costs and rules before running.");
+                setNote(
+                  "Example loaded. Check the dataset, costs and rules before running.",
+                );
               }}
             >
               Load sweep → gap → retest example
@@ -292,7 +439,7 @@ export function Studio() {
               Market history
               <select
                 value={dataset}
-                onChange={(e) => setDataset(e.target.value)}
+                onChange={(e) => selectDataset(e.target.value, data)}
               >
                 <option value="">XAUUSD · synthetic fixture</option>
                 {data
@@ -326,29 +473,49 @@ export function Studio() {
                 value={rule.confirmation ?? "none"}
                 onChange={(e) => {
                   const kind = e.target.value;
-                  const next = { ...rule, version: kind === "none" ? "v1" : "v2" };
+                  const next = {
+                    ...rule,
+                    version: kind === "none" ? "v1" : "v2",
+                  };
                   if (kind === "none") {
                     delete next.confirmation;
                     delete next.wait_bars;
                   } else {
                     next.confirmation = kind;
-                    next.wait_bars = Math.max(minimumWait(kind), rule.wait_bars || 6);
+                    next.wait_bars = Math.max(
+                      minimumWait(kind),
+                      rule.wait_bars || 6,
+                    );
                   }
                   setRule(next);
                 }}
               >
                 {Object.entries(confirmations).map(([k, label]) => (
-                  <option key={k} value={k}>{label}</option>
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </label>
-            {rule.confirmation && numeric("wait_bars", "Confirm within · bars", minimumWait(rule.confirmation), 24)}
+            {rule.confirmation &&
+              numeric(
+                "wait_bars",
+                "Confirm within · bars",
+                minimumWait(rule.confirmation),
+                24,
+              )}
             {pick("direction", "Direction", ["both", "long", "short"])}
             {pick("session", "Session", ["both", "London", "NewYork"])}
             {numeric("lookback", "Lookback N · bars", 3, 48)}
             {numeric("threshold", "Minimum move · ATR", 0, 5)}
-            {rule.stop_mode !== "candle" && numeric("stop_atr", "Signal stop · ATR", 0.7, 2.5)}
-            {numeric("target_r", "Fill target · R", rule.management ? 1.000001 : 0.5, 5)}
+            {rule.stop_mode !== "candle" &&
+              numeric("stop_atr", "Signal stop · ATR", 0.7, 2.5)}
+            {numeric(
+              "target_r",
+              "Fill target · R",
+              rule.management ? 1.000001 : 0.5,
+              5,
+            )}
           </div>
           <RuleBoard rule={rule} change={setRule} locked={busy} />
           <p className="study-caption">
@@ -359,13 +526,77 @@ export function Studio() {
           {rule.confirmation && (
             <p className="study-caption">
               The first setup fixes direction for {rule.wait_bars} more M5 bars.
-              {rule.confirmation.startsWith("fvg") && " The first directional three-bar gap must start on or after the setup."}
-              {rule.confirmation === "fvg_retest" && " Wait for a later touch. A close through the far edge cancels it."}
-              {" "}Enter at the next open after confirmation. The ATR stop uses the confirmation close.
+              {rule.confirmation.startsWith("fvg") &&
+                " The first directional three-bar gap must start on or after the setup."}
+              {rule.confirmation === "fvg_retest" &&
+                " Wait for a later touch. A close through the far edge cancels it."}{" "}
+              Enter at the next open after confirmation. The ATR stop uses the
+              confirmation close.
             </p>
           )}
-          <details>
-            <summary>Costs · {costs.join(" / ")} · fixed one unit</summary>
+          <div className="eyebrow">02 / Test conditions</div>
+          <p className="study-caption">
+            {chosen
+              ? chosen.symbol +
+                " · " +
+                chosen.rows +
+                " bars · " +
+                chosen.first_ts +
+                " to " +
+                chosen.last_ts
+              : "Synthetic gold sample for checking the workflow only."}{" "}
+            Dates are inclusive and use UTC. Each window starts flat with fresh
+            indicator warm-up.
+          </p>
+          <div className="studio-grid">
+            <label className="form-label">
+              First day
+              <input
+                disabled={!dataset}
+                type="date"
+                value={first}
+                onChange={(e) => setFirst(e.target.value)}
+              />
+            </label>
+            <label className="form-label">
+              Last day
+              <input
+                disabled={!dataset}
+                type="date"
+                value={last}
+                onChange={(e) => setLast(e.target.value)}
+              />
+            </label>
+            <label className="form-label">
+              Holdout starts · optional
+              <input
+                disabled={!dataset}
+                type="date"
+                value={cut}
+                onChange={(e) => setCut(e.target.value)}
+              />
+            </label>
+            <label className="form-label">
+              Risk USD per trade
+              <input
+                type="number"
+                min="0.01"
+                max="1000000"
+                step="0.01"
+                value={risk}
+                placeholder="Blank = 1 unit or FX lot"
+                onChange={(e) => setRisk(e.target.value)}
+              />
+            </label>
+          </div>
+          <details open>
+            <summary>
+              Trading costs · check these assumptions before testing
+            </summary>
+            <small>
+              FX uses 100,000 base units per lot. A spread of 0.00010 is one
+              pip. Risk is an estimate and fills can exceed it.
+            </small>
             <div className="studio-grid">
               {["Spread in price", "Slippage per fill", "USD per fill"].map(
                 (v, i) => (
@@ -405,10 +636,10 @@ export function Studio() {
             <button className="button" value="save">
               Save version
             </button>
-            <button className="button" value="single">
+            <button className="button button-primary" value="single">
               Test my rule
             </button>
-            <button className="button button-primary" value="discover">
+            <button className="button" value="discover">
               Discover and compare
             </button>
           </div>
@@ -429,13 +660,14 @@ export function Studio() {
         {error && <p role="alert">{error}</p>}
       </form>
       {rows.length > 0 && (
-        <section className="panel research-chat">
+        <section id="study-results" className="panel research-chat">
           <h2>Exploratory results</h2>
           <p>{context}</p>
           <p className="study-caption">
-            Select a run to inspect trades. Coverage counts both sessions even
-            for single-session rules. Fewer than 30 trades is insufficient. No
-            independent holdout has been tested.
+            Open the chart to inspect trades. Coverage counts both sessions even
+            for single-session rules. Fewer than 30 trades is insufficient. A
+            holdout is only independent if you have kept it unseen during
+            design.
           </p>
           <div className="table-scroll">
             <table className="data-table">
@@ -463,12 +695,21 @@ export function Studio() {
                     <tr key={r.run_id}>
                       <td>
                         <Link
+                          className="button button-compact"
+                          to={"/results/" + encodeURIComponent(r.run_id)}
+                        >
+                          {r.sample} · Chart
+                        </Link>
+                        <br />
+                        <Link
                           className="inline-link"
                           to={
                             "/session-lab?run=" + encodeURIComponent(r.run_id)
                           }
                         >
-                          {d?.trigger}{d?.confirmation && " → " + d.confirmation} · {d?.lookback} · {d?.threshold}
+                          {d?.trigger}
+                          {d?.confirmation && " → " + d.confirmation} ·{" "}
+                          {d?.lookback} · {d?.threshold}
                           <br />
                           {r.run_id}
                         </Link>
@@ -539,15 +780,20 @@ function JsonEditor({
               location: ["any", "value", "extension"],
             };
             if (
-              Object.keys(v).filter(k => !Object.hasOwnProperty.call(extras,k)).length !== Object.keys(defaults).length + (v.version === "v2" ? 2 : 0) ||
-              Object.entries(extras).some(([k, values]) => k in v && !values.slice(1).includes(v[k])) ||
+              Object.keys(v).filter(
+                (k) => !Object.hasOwnProperty.call(extras, k),
+              ).length !==
+                Object.keys(defaults).length + (v.version === "v2" ? 2 : 0) ||
+              Object.entries(extras).some(
+                ([k, values]) => k in v && !values.slice(1).includes(v[k]),
+              ) ||
               (v.management && v.target_r <= 1) ||
-              (v.version === "v2" && (
-                !Object.keys(confirmations).includes(v.confirmation) ||
-                v.confirmation === "none" ||
-                !Number.isInteger(v.wait_bars) ||
-                v.wait_bars < minimumWait(v.confirmation) || v.wait_bars > 24
-              )) ||
+              (v.version === "v2" &&
+                (!Object.keys(confirmations).includes(v.confirmation) ||
+                  v.confirmation === "none" ||
+                  !Number.isInteger(v.wait_bars) ||
+                  v.wait_bars < minimumWait(v.confirmation) ||
+                  v.wait_bars > 24)) ||
               Object.entries(choices).some(([k, c]) => !c.includes(v[k])) ||
               ["threshold", "lookback", "stop_atr", "target_r"].some(
                 (k) => !Number.isFinite(v[k]),

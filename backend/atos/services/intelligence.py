@@ -86,7 +86,9 @@ def scope(db: Path, q: Question) -> dict[str, Any]:
         ).fetchone()[0]
     if not 0 < count <= 100000:
         raise ValidationError("Select a dataset with 1 to 100,000 bars")
-    if spec["instrument_id"] not in ("XAUUSD", "US100", "US30") or not is_m5(spec["timeframe"]):
+    if spec["instrument_id"] not in ("XAUUSD", "US100", "US30", "GBPUSD", "EURUSD") or not is_m5(
+        spec["timeframe"]
+    ):
         raise ValidationError("Select a supported five-minute instrument")
     return {
         "instrument": spec["instrument_id"],

@@ -233,7 +233,7 @@ class TestRegistry:
 
 class TestInstrumentSeparation:
     def test_cash_and_futures_are_distinct_registries(self) -> None:
-        assert set(research_instruments()) == {"XAUUSD", "US30", "US100"}
+        assert set(research_instruments()) == {"XAUUSD", "US30", "US100", "GBPUSD", "EURUSD"}
         assert set(futures_proxies()) == {"US30_FUT", "US100_FUT"}
 
     def test_futures_multiplier_differs_from_cash(self) -> None:

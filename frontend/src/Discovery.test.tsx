@@ -106,3 +106,27 @@ it("requires a reviewed Atlas seed and passes independent cost settings",async()
   fireEvent.click(screen.getByText("Start discovery"));
   expect(submitted).toMatchObject({atlas_ids:["a"],atlas_digest:"hash",markets:[{dataset_id:"US100",spread_price:1.4}]});
 });
+
+it("launches a local AI experiment with FX costs and requires consent for an adviser",async()=>{
+  window.history.pushState({},"","/discovery");
+  const post=vi.fn();
+  vi.stubGlobal("fetch",vi.fn(async(url:string,init:RequestInit)=>{
+    if(url.endsWith("/capabilities"))return Response.json({missing:[],providers:["offline","openai"]});
+    if(url.endsWith("/datasets"))return Response.json([{symbol:"GBPUSD",dataset_id:"fx",timeframe:"5m",rows:10000}]);
+    if(init.method==="POST"){post(JSON.parse(String(init.body)));return Response.json({id:"test"})}
+    if(url.endsWith("/test"))return Response.json({job_id:"test",status:"completed",inputs:{context:{},plan:post.mock.calls[0][0]},rows:[]});
+    return Response.json([]);
+  }));
+  render(<App/>);
+  await screen.findByText("GBPUSD · fx");
+  fireEvent.change(screen.getByLabelText("Dataset"),{target:{value:"fx"}});
+  fireEvent.click(screen.getByLabelText("Autonomous AI research"));
+  const adviser=screen.getByLabelText("Strategy adviser");
+  fireEvent.change(adviser,{target:{value:"openai"}});
+  fireEvent.click(screen.getByRole("button",{name:"Start discovery"}));
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(adviser,{target:{value:"offline"}});
+  fireEvent.click(screen.getByRole("button",{name:"Start discovery"}));
+  expect(post).toHaveBeenCalledWith(expect.objectContaining({ai:true,risk_usd:12.5,provider:"offline",spread_price:0.00012,cloud_consent:false}));
+  await screen.findByText(/AI research · offline/);
+});

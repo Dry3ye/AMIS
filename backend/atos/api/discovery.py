@@ -75,6 +75,11 @@ def atlas_blend(ids: list[str] = Query(min_length=1, max_length=3)) -> dict[str,
     return atlas.blend(ids)
 
 
+@router.get("/capabilities")
+def capabilities() -> dict[str, Any]:
+    return engine.capabilities()
+
+
 @router.get("/{key}")
 def detail(key: str, db_path: DbPathDep) -> dict[str, Any]:
     job = engine.find(db_path, key)

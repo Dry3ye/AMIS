@@ -540,7 +540,9 @@ def build_parser() -> argparse.ArgumentParser:
         "import", help="Validate and import a 5-minute CSV through the research service"
     )
     data_import.add_argument("--dataset-id", required=True)
-    data_import.add_argument("--instrument-id", required=True, choices=("XAUUSD", "US30", "US100"))
+    data_import.add_argument(
+        "--instrument-id", required=True, choices=("XAUUSD", "US30", "US100", "GBPUSD", "EURUSD")
+    )
     data_import.add_argument("--timeframe", default="5m")
     data_import.add_argument("--csv", required=True)
     data_import.add_argument(
@@ -558,7 +560,7 @@ def build_parser() -> argparse.ArgumentParser:
         "backtest", help="Run the session experiment and persist it"
     )
     session_bt.add_argument(
-        "--instrument-id", default="XAUUSD", choices=("XAUUSD", "US30", "US100")
+        "--instrument-id", default="XAUUSD", choices=("XAUUSD", "US30", "US100", "GBPUSD", "EURUSD")
     )
     session_bt.add_argument("--dataset-id", help="Imported dataset id (omit with --use-fixture)")
     session_bt.add_argument(
@@ -613,7 +615,7 @@ def build_parser() -> argparse.ArgumentParser:
         "select-targets", help="Compare 1R/1.5R/2R/2.5R per model on training bars only"
     )
     session_targets.add_argument(
-        "--instrument-id", default="XAUUSD", choices=("XAUUSD", "US30", "US100")
+        "--instrument-id", default="XAUUSD", choices=("XAUUSD", "US30", "US100", "GBPUSD", "EURUSD")
     )
     session_targets.add_argument("--dataset-id")
     session_targets.add_argument("--use-fixture", action="store_true")

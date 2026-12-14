@@ -1,3 +1,4 @@
+import {ResearchAgent,localSettings,type Insight,type Settings} from "./ResearchAgent";
 import { Atlas, Evidence, type Blend } from "./Atlas";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
@@ -30,6 +31,7 @@ type Rule = {
 type Summary = { id: string; name: string; status: string };
 type Market = {dataset_id:string; spread_price:number; slippage_price:number; fee_per_fill_usd:number};
 type Entry = {
+  agent?: Insight;profit_factor?:number|null;intrabar_dd_pct?:number;closed_dd_pct?:number;winning_only?:boolean;
   instrument?:string;
   markets?:Entry[];
   rule_id: string;
@@ -76,7 +78,7 @@ type Study = {
     context: { instrument: string; fixture: boolean; revision: string };
     atlas?:Blend;
     cut: string;
-    plan: typeof defaults & {markets?: Market[]};
+    plan: typeof defaults & Partial<Settings> & {markets?: Market[]};
     train_bars: number;
     later_bars: number;
   };
@@ -95,6 +97,7 @@ const reasons: Record<string, string> = {
   costs: "Nonpositive R",
   uncertain: "Uncertain",
   eligible: "Passed screen",
+  profit_factor:"Low profit factor",drawdown:"Drawdown limit",
 };
 
 function rowsTable(rows: Entry[], onSeed: (r: Entry) => void) {
@@ -135,6 +138,10 @@ function rowsTable(rows: Entry[], onSeed: (r: Entry) => void) {
                 <small>
                   {r.stage} · {r.rule.lookback} bars · {r.rule.threshold} ATR
                 </small>
+                {r.agent&&<><br/><small>{r.agent.source} · PF {r.winning_only?"no losses":fmt(r.profit_factor??null,2)} · intrabar DD {r.intrabar_dd_pct?.toFixed(2)}% · closed DD {r.closed_dd_pct?.toFixed(2)}%</small>
+                {r.agent.feature&&<p>Predicted score {r.agent.prediction} · strongest tree contribution {r.agent.feature} ({r.agent.effect})</p>}
+                {r.agent.advice&&<p>{r.agent.advice}</p>}
+                <br/><Link className="inline-link" to={"/results/"+encodeURIComponent(r.run_id)}>Trade chart</Link></>}
                 {r.markets && <details><summary>All markets · showing {r.instrument}</summary>
                   {r.markets.map(m=><p key={m.instrument}>
                     <Link className="inline-link" to={"/session-lab?run="+encodeURIComponent(m.run_id)}>{m.instrument} ↗</Link>
@@ -185,6 +192,7 @@ function rowsTable(rows: Entry[], onSeed: (r: Entry) => void) {
   );
 }
 export function Discovery() {
+  const [ai,setAI]=useState(localSettings);
   const [atlas,setAtlas]=useState<Blend|null>(null);
   const [markets,setMarkets]=useState<Market[]>([]);
   const [plan, setPlan] = useState(defaults);
@@ -270,6 +278,7 @@ export function Discovery() {
             kind === "start"
               ? JSON.stringify({
                   ...plan,
+                  ...(ai.ai?ai:{}),
                   markets,
                   ...(atlas?{atlas_ids:atlas.sources.map(s=>s.id),atlas_digest:atlas.digest}:{}),
                   coverage: plan.coverage / 100,
@@ -278,6 +287,7 @@ export function Discovery() {
               : undefined,
         },
       );
+      setAI(old=>({...old,cloud_consent:false}));
       setSelected(x.id);
       setStudy(null);
       setRevision((v) => v + 1);
@@ -311,6 +321,7 @@ export function Discovery() {
     );
   }
   function seed(r: Entry) {
+    setAI(localSettings);
     setAtlas(null);
     setMarkets(study?.inputs.plan.markets ?? []);
     setRules((old) =>
@@ -366,7 +377,7 @@ export function Discovery() {
           if (!busy && !active) void action("start");
         }}
       >
-        <div className="eyebrow">NEW CAMPAIGN · OFFLINE</div>
+        <div className="eyebrow">NEW CAMPAIGN · {ai.ai?"AI RESEARCH":"STANDARD"}</div>
         <fieldset disabled={busy}>
           <div className="studio-grid">
             <label className="form-label">
@@ -385,7 +396,8 @@ export function Discovery() {
                 required
                 value={plan.dataset_id}
                 onChange={(e) =>
-                  {setMarkets([]);setPlan({ ...plan, dataset_id: e.target.value })}
+                  {const fx=["GBPUSD","EURUSD"].includes(datasets.find(d=>d.dataset_id===e.target.value)?.symbol??"");
+                   setMarkets([]);setPlan({ ...plan, dataset_id: e.target.value,spread_price:fx?0.00012:0.3,slippage_price:fx?0.00002:0.05,fee_per_fill_usd:fx?0:0.05 })}
                 }
               >
                 <option value="">Select M5 history</option>
@@ -419,7 +431,8 @@ export function Discovery() {
             {input("seed", "Random seed", 0, 2147483647)}
           </div>
           {atlas && <p>{atlas.hypothesis} · Trial 1 uses the draft. Later trials explore variants.</p>}
-          {plan.dataset_id && <details>
+          <ResearchAgent value={ai} change={value=>{setAI(value);if(value.ai)setMarkets([])}}/>
+          {plan.dataset_id && !ai.ai && <details>
             <summary>Additional markets ({markets.length}) · shared cutoff, separate costs</summary>
             <p>Choose one history per additional symbol. Check each cost assumption. Every market must pass. Ranking uses the lowest score.</p>
             {datasets.filter(d=>d.symbol!==datasets.find(x=>x.dataset_id===plan.dataset_id)?.symbol).map(d=>{
@@ -548,6 +561,12 @@ export function Discovery() {
                 study.checkpoint?.hypothesis ||
                 study.status}
             </p>
+            {study.inputs.plan.ai&&<div className="agent-box">
+              <strong>AI research · {study.inputs.plan.provider}</strong>
+              <p>USD {study.inputs.plan.capital} initial · USD {study.inputs.plan.risk_usd} risk · PF ≥ {study.inputs.plan.min_pf} · intrabar DD ≤ {study.inputs.plan.max_dd_pct}% · {study.inputs.plan.min_trades}+ trades per stage</p>
+              {study.rows[0]?.agent?.profile&&<p>Training only · {study.rows[0].agent.profile.bars} bars · final 12/48 MA trend {study.rows[0].agent.profile.regime} · gross long/flat benchmark {study.rows[0].agent.profile.ma_gross_pct}%</p>}
+              <small>MLflow run {study.rows[study.rows.length-1]?.agent?.tracking??"pending"} · SHAP contributions explain a model estimate, not future returns.</small>
+            </div>}
             {study.error && <p role="alert">{study.error}</p>}
             <details>
               <summary>Campaign settings and screening criteria</summary>

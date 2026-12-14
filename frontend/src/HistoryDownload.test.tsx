@@ -69,7 +69,7 @@ it("previews the downloaded pair before importing that exact revision", async ()
     screen.getByRole("button", { name: "Save reviewed history" }),
   );
   expect((await screen.findByRole("link")).getAttribute("href")).toBe(
-    "/studio?dataset=duk.test",
+    "/studio?dataset=duk.test&observed_spread=3.427",
   );
   expect(refresh).toHaveBeenCalledTimes(1);
 });

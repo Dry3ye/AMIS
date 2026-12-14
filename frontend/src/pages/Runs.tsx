@@ -37,7 +37,7 @@ export function Runs() {
   }, [selectedId]);
 
   return <>
-    <PageHeader eyebrow="RESEARCH WORKSPACE / RUN HISTORY" title="Run history" description="Explore the experiments and events you’ve recorded." actions={<Link className="button button-primary" to="/backtest">New backtest <ArrowUpRight size={15} aria-hidden="true" /></Link>} />
+    <PageHeader eyebrow="RESEARCH WORKSPACE / RUN HISTORY" title="Run history" description="Explore the experiments and events you’ve recorded." actions={<Link className="button button-primary" to="/studio">New backtest <ArrowUpRight size={15} aria-hidden="true" /></Link>} />
     <div className="section-line"><span><i /> RECORDED ACTIVITY <b>/ 01</b></span><span>LAST 100 RUNS</span></div>
     <div className="content-grid runs-layout">
       <section className="panel run-list-panel">
@@ -46,7 +46,7 @@ export function Runs() {
           <div className="table-scroll"><table className="data-table"><thead><tr><th>RUN ID</th><th>STRATEGY</th><th>STARTED</th><th>STATUS</th><th aria-label="Open run" /></tr></thead><tbody>
             {runs.map((run) => <tr key={run.run_id} className={run.run_id === selectedId ? "selected-row" : ""}>
               <td><Link className="table-id" to={`/runs?run=${encodeURIComponent(run.run_id)}`}>{run.run_id}</Link></td>
-              <td>{strategyName(run.strategy)}</td><td>{dateTime(run.started_at)}</td><td><StatusBadge status={run.status} /></td>
+              <td>{strategyName(run.strategy)}{run.strategy.startsWith("strat.studio")&&run.status!=="failed"&&<><br/><Link className="inline-link" to={"/results/"+encodeURIComponent(run.run_id)}>Chart · {String(run.metadata?.instrument_id??"M5")}</Link></>}</td><td>{dateTime(run.started_at)}</td><td><StatusBadge status={run.status} /></td>
               <td><Link className="row-arrow" aria-label={`Open ${run.run_id}`} to={`/runs?run=${encodeURIComponent(run.run_id)}`}><ArrowUpRight size={15} aria-hidden="true" /></Link></td>
             </tr>)}
           </tbody></table></div>}
@@ -54,6 +54,7 @@ export function Runs() {
       <section className="panel run-detail-panel">
         <PanelHeader eyebrow="RUN INSPECTOR / 02" title="Run detail" />
         {!selectedId ? <EmptyState title="Select a run" description="Choose a run from the table to inspect its details and recorded events." /> : detailLoading ? <div className="table-message">Loading run detail…</div> : detailError ? <ErrorMessage>{detailError}</ErrorMessage> : selected && <>
+          {selected.strategy?.startsWith("strat.studio") && <Link className="button button-primary" to={"/results/"+encodeURIComponent(selected.run_id)}>Inspect backtest</Link>}
           <div className="detail-identity"><span className="data-label">RUN ID</span><strong>{selected.run_id}</strong><StatusBadge status={selected.status} /></div>
           <div className="brief-list detail-list">
             <div><span>STRATEGY</span><strong>{strategyName(selected.strategy)}</strong></div>

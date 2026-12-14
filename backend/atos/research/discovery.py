@@ -7,7 +7,7 @@ import random
 from collections import defaultdict
 from math import sqrt
 from statistics import NormalDist
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,6 +23,16 @@ class Market(BaseModel):
 
 
 class Plan(BaseModel):
+    ai: bool = False
+    parallel: bool = False
+    provider: Literal["offline", "ollama", "openai"] = "offline"
+    objective: str = Field("Explore robust M5 session strategies", min_length=1, max_length=600)
+    cloud_consent: bool = False
+    risk_usd: float = Field(12.5, gt=0, le=1000000)
+    capital: float = Field(2500, gt=0, le=100000000)
+    max_dd_pct: float = Field(5, gt=0, le=100)
+    min_pf: float = Field(1.5, ge=1, le=100)
+    min_trades: int = Field(30, ge=30, le=100000, strict=True)
     markets: list[Market] = Field(default_factory=list, max_length=2)
     atlas_ids: list[str] = Field(default_factory=list, max_length=3)
     atlas_digest: str | None = Field(None, pattern="^[0-9a-f]{64}$")

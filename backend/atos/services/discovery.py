@@ -7,6 +7,7 @@ import json
 import logging
 import uuid
 from datetime import UTC, datetime
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -14,10 +15,12 @@ from atos.db.campaign_repository import Job, JobRepository
 from atos.db.connection import managed_connection
 from atos.db.spec_repository import ResearchRunRepository
 from atos.errors import ConflictError, NotFoundError, ValidationError
+from atos.research.agent import Agent
 from atos.research.discovery import Plan, assess, propose
 from atos.research.execution_costs import ResearchCosts
+from atos.research.session_sim import SizingPolicy
 from atos.services import atlas
-from atos.services.intelligence import Question, scope
+from atos.services.intelligence import Question, providers, scope
 from atos.services.session_backtest import SessionRunRequest, SessionRunService
 from atos.strat.session import SessionConfig
 from atos.strat.session.studio import Rule
@@ -50,7 +53,42 @@ def find(db: Path, key: str) -> Job:
     return job
 
 
+def capabilities() -> dict[str, Any]:
+    packages = [
+        "optuna",
+        "vectorbt",
+        "deap",
+        "sklearn",
+        "xgboost",
+        "lightgbm",
+        "shap",
+        "polars",
+        "duckdb",
+        "mlflow",
+        "quantstats",
+        "langgraph",
+    ]
+    missing = [name for name in packages if find_spec(name) is None]
+    return {"missing": missing, "providers": providers()}
+
+
 def submit(db: Path, plan: Plan) -> str:
+    if plan.ai:
+        available = capabilities()
+        if available["missing"]:
+            raise ValidationError("Start AMIS with bash amis.sh --ai to install research libraries")
+        if plan.risk_usd >= plan.capital or 2 * plan.fee_per_fill_usd >= plan.risk_usd:
+            raise ValidationError("Risk must exceed two fees and stay below the initial balance")
+        if plan.markets:
+            raise ValidationError("Choose one dataset for AI research")
+        if plan.provider != "offline" and (
+            plan.candidates < 5 or plan.provider not in available["providers"]
+        ):
+            raise ValidationError("Configure your adviser and request at least five trials")
+        if plan.provider == "openai" and not plan.cloud_consent:
+            raise ValidationError("Approve sharing the objective and training summary with OpenAI")
+    elif plan.parallel or plan.provider != "offline":
+        raise ValidationError("Enable AI research first")
     ctx = scope(db, Question(dataset_id=plan.dataset_id, prompt="discovery"))
     extra = [scope(db, Question(dataset_id=m.dataset_id, prompt="discovery")) for m in plan.markets]
     if extra and len({c["instrument"] for c in [ctx, *extra]}) != 1 + len(extra):
@@ -222,6 +260,7 @@ def simulate(
             start=None if stage == "train" else cut,
             end=cut if stage == "train" else None,
             model=rule.key,
+            sizing=SizingPolicy(mode="fixed_risk", risk_usd=plan.risk_usd) if plan.ai else None,
             rule=rule,
             config=SessionConfig(instrument_id=symbol, target_r=rule.target_r, stop_max_atr=2.51),
             costs=ResearchCosts(**plan.costs(1.5 if stage == "stress" else 1)),
@@ -230,7 +269,21 @@ def simulate(
     if result.report["dataset_checksum"] != ctx["revision"]:
         raise ConflictError("Dataset changed")
     trades = ResearchRunRepository(db).list_trades(result.run_id)
-    return assess(plan, rule, result.report, trades, stage)
+    row = assess(plan, rule, result.report, trades, stage)
+    if plan.ai:
+        row.update(
+            profit_factor=result.report["profit_factor"],
+            intrabar_dd_pct=100 * result.report["max_intrabar_drawdown"] / plan.capital,
+            winning_only=bool(trades) and all(t["net_pnl"] > 0 for t in trades),
+        )
+        if row["reason"] == "eligible":
+            if row["trades"] < plan.min_trades:
+                row["reason"] = "insufficient"
+            elif not row["winning_only"] and (row["profit_factor"] or 0) < plan.min_pf:
+                row["reason"] = "profit_factor"
+            elif row["intrabar_dd_pct"] > plan.max_dd_pct:
+                row["reason"] = "drawdown"
+    return row
 
 
 def campaign_open(db: Path, key: str) -> bool:
@@ -249,9 +302,13 @@ def execute(db: Path, key: str) -> None:
     status = "completed"
     outcome = "No candidate qualified"
     error = None
+    agent = None
+    resumed = bool(rows)
     try:
         plan = Plan.model_validate(job.inputs["plan"])
         base = Rule.model_validate(job.inputs["base"]) if job.inputs["base"] else None
+        if plan.ai:
+            agent = Agent(db, key, plan, job.inputs)
         for i in range(len(rows), plan.candidates + 2):
             if jobs.cancel_wanted(key) or not campaign_open(db, key):
                 status = outcome = "cancelled"
@@ -261,8 +318,15 @@ def execute(db: Path, key: str) -> None:
             ).total_seconds() >= plan.minutes * 60:
                 status = outcome = "budget_exhausted"
                 break
+            info = None
             if i < plan.candidates:
-                rule, parent = propose(plan.seed, base, rows, explore_context=plan.explore_context)
+                if agent:
+                    proposal = agent.graph.invoke(dict(rows=rows, resumed=resumed))
+                    rule, parent, info = proposal["rule"], proposal["parent"], proposal["agent"]
+                else:
+                    rule, parent = propose(
+                        plan.seed, base, rows, explore_context=plan.explore_context
+                    )
                 stage = "train"
             else:
                 if job.inputs["context"]["fixture"]:
@@ -275,6 +339,16 @@ def execute(db: Path, key: str) -> None:
                 rule = Rule.model_validate(winner["rule"])
                 parent = None
                 stage = "validation" if i == plan.candidates else "stress"
+            if agent and jobs.cancel_wanted(key):
+                status = outcome = "cancelled"
+                break
+            if (
+                agent
+                and (datetime.now(UTC) - datetime.fromisoformat(job.created_at)).total_seconds()
+                >= plan.minutes * 60
+            ):
+                status = outcome = "budget_exhausted"
+                break
             record(db, key, rule, parent, i, stage)
             row = simulate(db, job.inputs, plan, rule, stage)
             if plan.markets:
@@ -300,6 +374,9 @@ def execute(db: Path, key: str) -> None:
                     break
                 row = combine(results)
             row.update(parent=parent, index=i + 1)
+            if agent:
+                row["agent"] = info or {"source": "Frozen finalist", "tracking": agent.run}
+                agent.log(row, ResearchRunRepository(db).list_trades(row["run_id"]))
             checkpoint(db, key, i, row)
             rows.append(row)
         if status == "completed" and rows and rows[-1]["stage"] == "stress":
@@ -314,6 +391,11 @@ def execute(db: Path, key: str) -> None:
         error = f"{type(exc).__name__}. Check the dataset and API log."
     if status == "completed" and jobs.cancel_wanted(key):
         status = outcome = "cancelled"
+    if agent:
+        try:
+            agent.close(status)
+        except Exception:
+            logger.exception("Tracking cleanup failed")
     jobs.finish(key, status=status, result={"outcome": outcome}, trials_used=len(rows), error=error)
     with managed_connection(db) as conn:
         conn.execute(

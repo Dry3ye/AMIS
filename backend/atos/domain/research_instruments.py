@@ -54,6 +54,20 @@ _RESEARCH_INSTRUMENTS: dict[str, InstrumentSpec] = {
     ),
 }
 
+# FX quantities are standard lots. Both pairs settle P&L directly in USD.
+for pair in ("GBPUSD", "EURUSD"):
+    _RESEARCH_INSTRUMENTS[pair] = InstrumentSpec(
+        canonical_id=pair,
+        product_type="fx_spot",
+        venue="OTC",
+        base_currency=pair[:3],
+        quote_currency="USD",
+        tick_size=0.00001,
+        quantity_step=0.01,
+        multiplier=100000.0,
+        session="24x5",
+    )
+
 # Futures proxies are registered as *reference instruments*, not as research
 # markets. They exist so a provider symbol can be mapped and validated (a free
 # feed offers YM/NQ far more readily than a cash CFD), but they must never be
@@ -87,7 +101,7 @@ _FUTURES_PROXIES: dict[str, InstrumentSpec] = {
     ),
 }
 
-MINIMUM_QUANTITY: dict[str, float] = {"XAUUSD": 0.01, "US30": 0.01, "US100": 0.01}
+MINIMUM_QUANTITY: dict[str, float] = {k: v.quantity_step for k, v in _RESEARCH_INSTRUMENTS.items()}
 
 
 def research_instrument(instrument_id: str) -> InstrumentSpec:
