@@ -44,6 +44,10 @@ def test_free_router_request_and_resolved_model_are_recorded(key):
         assert url == "https://openrouter.ai/api/v1/chat/completions"
         payload = kwargs["json"]
         assert payload["model"] == "openrouter/free"
+        assert payload["reasoning"] == {"max_tokens": 1024}
+        schema = payload["response_format"]["json_schema"]["schema"]
+        assert schema["properties"]["candidates"]["maxItems"] == 1
+        assert schema["$defs"]["Candidate"]["properties"]["edits"]["maxItems"] == 3
         assert payload["provider"]["max_price"] == {"prompt": 0, "completion": 0, "request": 0}
         assert payload["provider"]["require_parameters"]
         assert payload["response_format"]["type"] == "json_schema"
@@ -120,7 +124,9 @@ def test_invalid_or_truncated_drafts_fail_closed(key, content, finish):
             request=httpx.Request("POST", url),
         ),
     )
-    with pytest.raises(ValidationError, match="invalid JSON"):
+    with pytest.raises(
+        ValidationError, match="output-token limit" if finish == "length" else "invalid JSON"
+    ):
         pine_ai.propose(SOURCE, "Test", "openrouter", True)
 
 
@@ -146,3 +152,30 @@ def test_explicit_free_model_and_provider_capabilities(key):
     assert "openrouter" in result.json()["providers"]
     key.delenv("OPENROUTER_API_KEY")
     assert "openrouter" not in pine_ai.providers()
+
+
+def test_timeout_has_actionable_error_without_retry(key):
+    def post(self, url, **kwargs):
+        raise httpx.ReadTimeout("private provider detail")
+
+    key.setattr(httpx.Client, "post", post)
+    with pytest.raises(ValidationError, match="drafting timed out") as exc:
+        pine_ai.propose(SOURCE, "Test", "openrouter", True)
+    assert "private provider detail" not in str(exc.value)
+
+
+def test_router_rejects_multiple_candidates_even_if_schema_is_ignored(key):
+    output = {**OUTPUT, "candidates": OUTPUT["candidates"] * 2}
+    key.setattr(
+        httpx.Client,
+        "post",
+        lambda self, url, **k: httpx.Response(
+            200,
+            json={
+                "choices": [{"finish_reason": "stop", "message": {"content": json.dumps(output)}}]
+            },
+            request=httpx.Request("POST", url),
+        ),
+    )
+    with pytest.raises(ValidationError, match="one concise candidate"):
+        pine_ai.propose(SOURCE, "Test", "openrouter", True)

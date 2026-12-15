@@ -99,6 +99,15 @@ def propose(source: str, goal: str, provider: str, consent: bool = False) -> dic
         "functions cannot be proposed. Allowed calls: "
     ) + ", ".join(sorted(CALLS | NAMES))
     schema = Response.model_json_schema()
+    if routed:
+        # Leave room for the JSON answer even when the free router picks a reasoning model.
+        prompt += (
+            " Return exactly ONE concise candidate with at most THREE small edits. "
+            "Keep interpretation and hypothesis to one sentence each. Return only "
+            "the changed fragments, never the entire script."
+        )
+        schema["properties"]["candidates"].update(minItems=1, maxItems=1)
+        schema["$defs"]["Candidate"]["properties"]["edits"]["maxItems"] = 3
     messages = [
         {"role": "system", "content": prompt},
         {"role": "user", "content": json.dumps({"goal": goal, "source": source})},
@@ -126,6 +135,7 @@ def propose(source: str, goal: str, provider: str, consent: bool = False) -> dic
             "stream": False,
             "temperature": 0,
             "max_tokens": 9000,
+            "reasoning": {"max_tokens": 1024},
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {"name": "pine_changes", "strict": False, "schema": schema},
@@ -161,12 +171,27 @@ def propose(source: str, goal: str, provider: str, consent: bool = False) -> dic
                 if p.get("type") == "output_text"
             )
         elif routed:
-            if obj.get("error") or obj["choices"][0].get("finish_reason") not in ("stop", None):
-                raise ValueError("OpenRouter returned an error or incomplete draft")
+            if obj.get("error"):
+                raise ValidationError("OpenRouter returned a provider error; retry drafting later.")
+            finish = obj["choices"][0].get("finish_reason")
+            if finish == "length":
+                raise ValidationError(
+                    "OpenRouter hit the output-token limit before completing the draft. "
+                    "No candidate was executed. Retry with a narrower research goal or "
+                    "configure another :free model on the server."
+                )
+            if finish not in ("stop", None):
+                raise ValidationError(
+                    "OpenRouter did not complete the draft. No candidate was executed; retry later."
+                )
             text = obj["choices"][0]["message"]["content"]
         else:
             text = obj["message"]["content"]
         parsed = Response.model_validate_json(text)
+    except httpx.TimeoutException as exc:
+        raise ValidationError(
+            "Model drafting timed out. No candidate was executed; retry later."
+        ) from exc
     except httpx.HTTPStatusError as exc:
         if routed:
             status = exc.response.status_code
@@ -190,6 +215,10 @@ def propose(source: str, goal: str, provider: str, consent: bool = False) -> dic
             "Model drafting failed or returned invalid JSON. Check provider "
             "configuration; no candidate was executed."
         ) from exc
+    if routed and (len(parsed.candidates) != 1 or len(parsed.candidates[0].edits) > 3):
+        raise ValidationError(
+            "OpenRouter must return one concise candidate with at most three edits."
+        )
     accepted, rejected = [], []
     for candidate in parsed.candidates:
         try:
