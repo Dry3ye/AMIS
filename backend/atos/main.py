@@ -22,6 +22,7 @@ from atos.api.history import router as history_router
 from atos.api.ideas import router as ideas_router
 from atos.api.intelligence import router as intelligence_router
 from atos.api.mt5_demo_routes import router as mt5_demo_router
+from atos.api.pine_lab import router as pine_router
 from atos.api.request_context import AtosApplication
 from atos.api.research_routes import router as research_router
 from atos.api.routes import health as canonical_health
@@ -70,6 +71,7 @@ app.include_router(research_router)
 app.include_router(campaign_router)
 app.include_router(intelligence_router)
 app.include_router(studio_router)
+app.include_router(pine_router)
 app.include_router(history_router)
 app.include_router(ideas_router)
 app.include_router(discovery_router)
