@@ -5,8 +5,8 @@ migration 010 on startup. Existing datasets and research remain in place.
 
 ## Use your MSG strategy
 
-1. Paste the complete Pine v6 strategy, open a `.pine` file, or click **Load MSG
-   example**. Click **Inspect script**. Parsing errors identify the source line.
+1. Paste the complete Pine v6 strategy, or open a `.pine` file from your computer. Your strategy source
+   stays in your local AMIS database; it is not published to GitHub. Click **Inspect script**. Parsing errors identify the source line.
 2. Select imported real history. Pine Lab accepts intraday minute/hour bars, at
    least ten distinct UTC dates and no more than 20,000 bars. There is no synthetic
    fallback. Use Market Data to download or import a suitable date range first.
@@ -93,7 +93,7 @@ margin calls and liquidation are not simulated. Maximum quantity and runtime,
 loop, history, source and array limits bound research resource usage.
 
 Reference: [TradingView strategy execution documentation](https://www.tradingview.com/pine-script-docs/concepts/strategies/).
-Parity with TradingView has not been certified. The included tests use explicit,
+Parity with TradingView has not been certified. The tests use independent fixtures and explicit,
 labelled deterministic prices to verify timing and calculations; they do not
 establish profitability or replace real historical validation.
 
