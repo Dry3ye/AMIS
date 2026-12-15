@@ -156,7 +156,7 @@ export const API_ENDPOINTS: EndpointContract[] = [
     method: "POST",
     operationId: "source_api_v1_ideas_source_post",
     successStatus: "200",
-    request: "Source",
+    request: "atos__api__ideas__Source",
     response: null,
   },
   {
@@ -238,6 +238,38 @@ export const API_ENDPOINTS: EndpointContract[] = [
     successStatus: "200",
     request: null,
     response: "DemoSnapshot",
+  },
+  {
+    path: "/api/v1/pine/inspect",
+    method: "POST",
+    operationId: "inspect_api_v1_pine_inspect_post",
+    successStatus: "200",
+    request: "atos__api__pine_lab__Source",
+    response: null,
+  },
+  {
+    path: "/api/v1/pine/research",
+    method: "POST",
+    operationId: "research_api_v1_pine_research_post",
+    successStatus: "200",
+    request: "Research",
+    response: null,
+  },
+  {
+    path: "/api/v1/pine/runs",
+    method: "GET",
+    operationId: "runs_api_v1_pine_runs_get",
+    successStatus: "200",
+    request: null,
+    response: null,
+  },
+  {
+    path: "/api/v1/pine/runs/{run_id}",
+    method: "GET",
+    operationId: "detail_api_v1_pine_runs__run_id__get",
+    successStatus: "200",
+    request: null,
+    response: null,
   },
   {
     path: "/api/v1/research/campaigns",
@@ -719,6 +751,12 @@ export const API_COMPONENTS: ComponentContract[] = [
     properties: {"coverage": "null|number", "expectancy_r": "null|number", "expectancy_usd": "null|number", "gross_pnl": "number", "is_fixture": "boolean", "max_closed_drawdown": "null|number", "max_intrabar_drawdown": "null|number", "model": "string", "net_pnl": "number", "profit_factor": "null|number", "run_id": "string", "trade_count": "integer", "win_rate": "null|number"} as Record<string, string>,
   },
   {
+    name: "Research",
+    kind: "object",
+    required: ["dataset_id", "point_value", "source", "tick_size"],
+    properties: {"candidates": "integer", "dataset_id": "string", "fee_per_fill": "number", "max_quantity": "number", "minimum_trades": "integer", "overrides": "object", "point_value": "number", "search": "object", "source": "string", "spread_price": "number", "tick_size": "number"} as Record<string, string>,
+  },
+  {
     name: "Rule",
     kind: "object",
     required: [],
@@ -791,12 +829,6 @@ export const API_COMPONENTS: ComponentContract[] = [
     properties: {"mode": "string", "risk_usd": "number", "units": "number"} as Record<string, string>,
   },
   {
-    name: "Source",
-    kind: "object",
-    required: ["url"],
-    properties: {"url": "string"} as Record<string, string>,
-  },
-  {
     name: "StrategyInfo",
     kind: "object",
     required: ["description", "name", "parameters", "version"],
@@ -831,6 +863,18 @@ export const API_COMPONENTS: ComponentContract[] = [
     kind: "object",
     required: ["end", "instrument", "start"],
     properties: {"end": "string", "instrument": "string", "start": "string"} as Record<string, string>,
+  },
+  {
+    name: "atos__api__ideas__Source",
+    kind: "object",
+    required: ["url"],
+    properties: {"url": "string"} as Record<string, string>,
+  },
+  {
+    name: "atos__api__pine_lab__Source",
+    kind: "object",
+    required: ["source"],
+    properties: {"source": "string"} as Record<string, string>,
   },
   {
     name: "atos__api__research_routes__RunDetail",
