@@ -1,5 +1,17 @@
 # AMIS — Automated Market Intelligence System
 
+**AMIS 1.0 — [Pine Strategy Research](Documentation/AMIS-1.0-Pine-Research.md)**
+
+Paste a supported Pine v6 strategy, review AI or built-in rule changes, run
+checkpointed research on actual history, compare TradingView trades and export
+complete Pine with a reproducible experiment bundle. Open **Pine Research** at
+`/pine/research`. The [classic input-only Pine Lab](Documentation/Pine-Lab.md)
+remains available at `/pine`.
+
+This is a local research/paper release with a bounded Pine subset. Model editing
+requires configured Ollama or consented OpenAI; TradingView parity and
+profitability are not certified. [Release notes](CHANGELOG.md).
+
 A local-first trading research platform with an event-sourced kernel, historical-data import,
 and a hypothesis-first research protocol. The autonomous bot is planned but not implemented yet.
 
@@ -18,7 +30,7 @@ and a hypothesis-first research protocol. The autonomous bot is planned but not 
 
 See [Intelligence setup and validation](Documentation/M6-Intelligence.md) to compare session strategies offline or with a model.
 
-> **Status: Phase 1 foundation — paper-only, not a live trading system.**
+> **Status: AMIS 1.0 research release — paper-only, not a live trading system.**
 > The deterministic kernel is implemented and tested. Historical CSV import now stores bars with
 > provenance and feeds the existing backtest path. The autonomous worker is not implemented yet;
 > the MT5 monitor remains read-only and live execution is unavailable.

@@ -1,0 +1,15 @@
+.research-sections { display:flex; flex-wrap:wrap; gap:10px 20px; padding:12px 0; font-size:13px; }
+.research-sections a { color:#7bd2ff; }
+.research-check { display:flex; align-items:flex-start; gap:10px; margin:18px 0; line-height:1.6; }
+.research-check input { margin-top:6px; }
+.research-proposal { padding:14px 20px; margin:15px 0; border:1px solid #7ab5e333; border-radius:8px; }
+.pine-workbench pre { max-height:420px; overflow:auto; padding:15px; font:12px/1.65 monospace; white-space:pre-wrap; overflow-wrap:anywhere; background:#0a111a; color:#cfdfeb; border-radius:6px; }
+.research-chart { background:#0b1420; border:1px solid #3f596b55; border-radius:8px; padding:14px; margin:20px 0; }
+.research-chart svg { width:100%; height:auto; color:#bdd1df; }
+.research-chart svg text { font-size:11px; fill:#a5bdcf; }
+.research-chart p,.chart-key { color:#a6b8c5; font-size:12px; }
+.research-chart input[type=range] { width:min(300px,90%); margin:12px; vertical-align:middle; }
+.research-job { padding:18px; margin:20px 0; background:#102333; border-radius:8px; overflow-wrap:anywhere; }
+.research-notice { padding:15px; background:#16382d; border-left:3px solid #6fd9a9; line-height:1.6; }
+.pine-workbench section { scroll-margin-top:24px; }
+.pine-workbench button[aria-pressed=true] { border-color:#74cfff; color:#8dd7ff; }
