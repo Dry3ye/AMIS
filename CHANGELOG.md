@@ -1,5 +1,12 @@
 # Changelog
 
+## OpenRouter drafting fix
+
+- Request one concise proposal with a separate reasoning budget so reasoning
+  models leave room for the JSON answer; retain free-only routing.
+- Show drafting progress, failures and empty results beside the draft button.
+- Explain output truncation and timeouts without exposing provider payloads.
+
 ## OpenRouter provider update
 
 - Add free-only OpenRouter Pine proposals, explicit cloud consent, recorded

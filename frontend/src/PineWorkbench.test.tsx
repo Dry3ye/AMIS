@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import App from "./App";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -69,4 +69,33 @@ it("requires cloud consent for OpenRouter and identifies its upstream provider",
   await screen.findByText("OpenRouter draft");
   expect(requested?.provider).toBe("openrouter");
   expect(requested?.cloud_consent).toBe(true);
+});
+
+
+it("shows drafting progress and the failure beside the draft button, then allows retry", async () => {
+  window.history.pushState({}, "", "/pine/research");
+  let finishDraft: ((response: unknown) => void) | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    let data: unknown = [];
+    if (url.endsWith("/capabilities")) data = { providers: ["builtin", "openrouter"] };
+    if (url.endsWith("/inspect")) data = { inputs: [], note: "Parsed" };
+    if (url.endsWith("/proposals")) return new Promise((resolve) => { finishDraft = resolve; });
+    return { ok: true, json: async () => data };
+  }));
+  render(<App />);
+  await screen.findByRole("option", { name: "OpenRouter · free cloud models" });
+  fireEvent.change(screen.getByLabelText("Pine v6 source"), { target: { value: '//@version=6\nstrategy("Test")' } });
+  fireEvent.click(screen.getByRole("button", { name: "Inspect compatibility" }));
+  await screen.findByText(/Parsed successfully/);
+  fireEvent.change(screen.getByLabelText("Proposal provider"), { target: { value: "openrouter" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /Send this strategy source and goal to OpenRouter/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Draft rule changes" }));
+  const pending = await screen.findByRole("button", { name: "Drafting rule changes…" }) as HTMLButtonElement;
+  expect(pending.disabled).toBe(true);
+  expect(screen.getByText(/Waiting for OpenRouter/)).toBeTruthy();
+  await act(async () => { finishDraft?.({ ok: false, json: async () => ({ detail: "OpenRouter hit the output-token limit" }) }); });
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("output-token limit");
+  expect(alert.closest("section")?.id).toBe("research-edit");
+  expect((screen.getByRole("button", { name: "Draft rule changes" }) as HTMLButtonElement).disabled).toBe(false);
 });

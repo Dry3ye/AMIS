@@ -34,7 +34,7 @@ upstream model provider. Historical test prices/results are not sent. Provider
 privacy policies still apply.
 
 Click **Draft rule changes**, review the diffs and select candidates, then start
-research. Drafting makes one model request. Backtests, folds, stress tests and
+research. Drafting makes one model request for one concise candidate with up to three small edits. Backtests, folds, stress tests and
 replay run locally and do not call OpenRouter for every candidate.
 
 ## Model selection and limits
@@ -62,3 +62,13 @@ Quotas are controlled by OpenRouter and can change. Consult the official
 [free-router guide](https://openrouter.ai/docs/guides/routing/routers/free-router)
 and [limits](https://openrouter.ai/docs/api/reference/limits). Zero token pricing
 does not mean unlimited requests or guaranteed availability.
+
+
+AMIS requests a 1,024-token reasoning budget within the 9,000-token output
+allowance using OpenRouter's `reasoning.max_tokens` control. Provider support
+varies; this reduces reasoning exhaustion rather than guaranteeing completion.
+See the official [reasoning controls](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens).
+Draft progress and failures appear beside the button. An output-token-limit
+error means the answer was truncated: narrow the goal or choose another compatible
+`:free` model, then draft again. Increasing the research evaluation budget does
+not change the model's drafting token budget. No incomplete JSON is executed.
