@@ -9,7 +9,8 @@ complete Pine with a reproducible experiment bundle. Open **Pine Research** at
 remains available at `/pine`.
 
 This is a local research/paper release with a bounded Pine subset. Model editing
-requires configured Ollama or consented OpenAI; TradingView parity and
+requires configured Ollama, consented OpenAI or
+[free-only OpenRouter](Documentation/OpenRouter.md); TradingView parity and
 profitability are not certified. [Release notes](CHANGELOG.md).
 
 A local-first trading research platform with an event-sourced kernel, historical-data import,

@@ -54,8 +54,10 @@ def capabilities() -> dict[str, Any]:
             "arbitrary Pine libraries and imports",
         ],
         "privacy": (
-            "Source stays in the local database. OpenAI receives source and goal "
-            "only when explicitly selected with cloud consent. Ollama stays on "
+            "Source stays in the local database. The selected cloud provider "
+            "receives source and goal "
+            "only with explicit cloud consent. OpenRouter routes to an upstream "
+            "model provider. Ollama stays on "
             "loopback; builtin rules use no model."
         ),
         "paper": "Completed bars through local CSV/API; "

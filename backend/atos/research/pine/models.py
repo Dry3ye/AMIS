@@ -14,7 +14,7 @@ class Source(BaseModel):
 
 class Proposal(Source):
     goal: str = Field("Improve robustness after costs while keeping risk fixed.", max_length=4000)
-    provider: Literal["builtin", "ollama", "openai"] = "builtin"
+    provider: Literal["builtin", "ollama", "openai", "openrouter"] = "builtin"
     cloud_consent: bool = False
 
 
