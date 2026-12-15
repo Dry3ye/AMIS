@@ -36,7 +36,7 @@ input-only Pine Lab remains at `/pine`. Keep one API worker on loopback.
    form automatically. They are operator/provider records, not independent broker
    certification. Quote and account currencies must match; FX conversion is not
    inferred. Spread and extra fill fees are additional to declared Pine costs.
-4. Draft rule changes with **Built-in rules**, **Ollama**, or **OpenAI**. Built-in
+4. Draft rule changes with **Built-in rules**, **Ollama**, **OpenAI**, or **OpenRouter**. Built-in
    proposals are deterministic entry-filter experiments and are clearly labelled
    as not AI. Review each hypothesis, source diff and complete candidate before
    checking **Include**. Optionally test built-in variants alongside AI variants.
@@ -75,6 +75,11 @@ input-only Pine Lab remains at `/pine`. Keep one API worker on loopback.
 | Paper tracking | Forward-only completed-bar API/CSV feed using the same interpreter |
 
 ## AI configuration and privacy
+
+For free cloud models, follow [OpenRouter setup](OpenRouter.md). Set
+`OPENROUTER_API_KEY` and optionally `ATOS_OPENROUTER_MODEL` (default
+`openrouter/free`). Select OpenRouter and explicitly consent to sharing source
+with OpenRouter and its selected model provider. Paid routes are blocked.
 
 The existing AMIS provider settings are reused. For local AI editing, install an
 appropriate model yourself and configure the shell that starts the API:

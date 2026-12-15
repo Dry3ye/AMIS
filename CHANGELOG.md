@@ -1,5 +1,12 @@
 # Changelog
 
+## OpenRouter provider update
+
+- Add free-only OpenRouter Pine proposals, explicit cloud consent, recorded
+  model routing and actionable quota/authentication errors.
+- Restrict routes to `openrouter/free` and `:free` models with zero-price provider
+  limits; no automatic paid fallback. See Documentation/OpenRouter.md.
+
 ## 1.0.0 — 2026-12-15
 
 Pine Strategy Research adds source-level strategy experiments and a complete

@@ -44,3 +44,29 @@ it("reviews logic changes, queues research, charts final results and restores th
   expect((screen.getByLabelText("Pine v6 source") as HTMLTextAreaElement).value).toBe(source);
   expect((screen.getByRole("button", { name: "Run full research" }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("requires cloud consent for OpenRouter and identifies its upstream provider", async () => {
+  window.history.pushState({}, "", "/pine/research");
+  let requested: Record<string, unknown> | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    let data: unknown = [];
+    if (url.endsWith("/capabilities")) data = { providers: ["builtin", "openrouter"] };
+    if (url.endsWith("/inspect")) data = { inputs: [], note: "Parsed" };
+    if (url.endsWith("/proposals")) { requested = JSON.parse(String(init.body)); data = { proposal_id: "router", interpretation: "OpenRouter draft", candidates: [], rejected: [], provider: "openrouter" }; }
+    return { ok: true, json: async () => data };
+  }));
+  render(<App />);
+  await screen.findByRole("option", { name: "OpenRouter · free cloud models" });
+  fireEvent.change(screen.getByLabelText("Pine v6 source"), { target: { value: '//@version=6\nstrategy("Test")' } });
+  fireEvent.click(screen.getByRole("button", { name: "Inspect compatibility" }));
+  await screen.findByText(/Parsed successfully/);
+  fireEvent.change(screen.getByLabelText("Proposal provider"), { target: { value: "openrouter" } });
+  const draft = screen.getByRole("button", { name: "Draft rule changes" }) as HTMLButtonElement;
+  expect(draft.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Send this strategy source and goal to OpenRouter and its selected model provider/ }));
+  expect(draft.disabled).toBe(false);
+  fireEvent.click(draft);
+  await screen.findByText("OpenRouter draft");
+  expect(requested?.provider).toBe("openrouter");
+  expect(requested?.cloud_consent).toBe(true);
+});
