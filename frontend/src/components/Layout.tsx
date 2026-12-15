@@ -7,6 +7,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 const navigation = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/intelligence", label: "Intelligence", icon: MessagesSquare },
+  { to: "/pine/research", label: "Pine Research", icon: FlaskConical },
   { to: "/studio", label: "Strategy Studio", icon: Layers3 },
   { to: "/discovery", label: "Discovery Lab", icon: Activity },
   { to: "/session-lab", label: "Session Lab", icon: FlaskConical },

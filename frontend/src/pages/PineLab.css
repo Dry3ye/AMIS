@@ -1,0 +1,17 @@
+.pine-lab { max-width: 1250px; margin: 0 auto; }
+.pine-section { padding: 24px; margin: 20px 0; }
+.pine-section h2 { margin-top: 0; }
+.pine-section p, .pine-section li, .pine-note { line-height: 1.65; }
+.pine-note { border-left: 3px solid #7ac4ff; padding: 12px 18px; background: rgba(122,196,255,.07); }
+.pine-code { display: block; width: 100%; min-height: 340px; box-sizing: border-box; margin: 10px 0 16px; font: 12px/1.7 monospace; padding: 16px; tab-size: 4; resize: vertical; }
+.pine-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 18px; margin: 18px 0; }
+.pine-fields label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.pine-fields input, .pine-fields select { width: 100%; padding: 10px; box-sizing: border-box; }
+.pine-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0; }
+.pine-lab button { cursor: pointer; padding: 10px 14px; }
+.pine-lab button:disabled { cursor: wait; opacity: .6; }
+.pine-table { overflow-x: auto; margin: 18px 0; }
+.pine-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pine-table th, .pine-table td { padding: 12px; text-align: left; border-bottom: 1px solid #7774; }
+.pine-lab details { margin: 18px 0; }
+.pine-error { color: #ec8080; padding: 16px; border: 1px solid currentColor; white-space: pre-wrap; }
