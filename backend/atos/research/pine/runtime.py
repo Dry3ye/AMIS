@@ -118,7 +118,10 @@ class Runtime:
 
     def _cost(self, price: float, qty: float) -> float:
         commission = float(self.settings.get("commission_value", 0))
-        if self.settings.get("commission_type") == "strategy.commission.percent":
+        if (
+            self.settings.get("commission_type", "strategy.commission.percent")
+            == "strategy.commission.percent"
+        ):
             commission *= abs(price * qty * self.point) / 100
         return self.spread * qty * self.point / 2 + self.fee + commission
 
@@ -266,6 +269,8 @@ class Runtime:
                     )
                 elif statement.kind == "for":
                     start, end = [int(self.evaluate(n)) for n in statement.value]
+                    if end < start:
+                        raise ValidationError("Descending for loops are unsupported")
                     if abs(end - start) > 100:
                         raise ValidationError("Loop exceeds 100 iterations")
                     for value in range(start, end + 1):
