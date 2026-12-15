@@ -326,3 +326,15 @@ def test_unseen_data_cannot_change_selected_parameters(tmp_path):
     assert first["selected_overrides"] == second["selected_overrides"]
     assert first["baseline_training"] == second["baseline_training"]
     assert first["dataset_sha256"] != second["dataset_sha256"]
+
+
+def test_default_percent_commission_reconciles_to_both_fill_notionals():
+    source = """//@version=6
+strategy("Commission", margin_long=1, commission_value=0.1)
+if bar_index == 0
+    strategy.entry("L", strategy.long, qty=2, limit=100)
+    strategy.exit("X", from_entry="L", stop=95, limit=110)
+"""
+    result = run(source, [bar(0, 105, 106, 104, 105), bar(1, 100, 111, 99, 110)])
+    # 20 gross minus 0.1% of the 200 entry and 220 exit notionals.
+    assert result["trades"][0]["net_pnl"] == pytest.approx(19.58)
