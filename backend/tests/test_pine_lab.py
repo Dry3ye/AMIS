@@ -1,7 +1,6 @@
 """Independent order-timing, source round-trip and research-boundary checks."""
 
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
 from atos.api.deps import get_db_path
@@ -16,7 +15,20 @@ from atos.research.session_sim import SessionBar
 from atos.services.pine_lab import export_source, research
 from fastapi.testclient import TestClient
 
-MSG = Path(__file__).resolve().parents[2] / "frontend/public/examples/MSG_Session_Breakout.pine"
+# Independent scheduled-order fixture. No user-supplied strategy source is published.
+SOURCE = """//@version=6
+strategy("Pine Lab test fixture", margin_long=1)
+target = input.float(110.0, "Target price", minval=101.0)
+length = input.int(5, "Warmup bars", minval=1)
+window = input.session("1200-1205", "Test window")
+active(string s) => not na(time(timeframe.period, s, "UTC"))
+inside = active(window)
+var int visits = 0
+if inside and not inside[1] and bar_index >= length
+    visits := visits + 1
+    strategy.entry("Test", strategy.long, qty=2, limit=100)
+    strategy.exit("Bracket", from_entry="Test", stop=95, limit=target)
+"""
 
 
 def bar(i, o, h, low, c):
@@ -106,7 +118,7 @@ if bar_index == 2 and count == 2 and count[1] == 1 and always == 7
     assert result["open_position"]["quantity"] == 1
 
 
-def msg_bars(days=14):
+def research_bars(days=14):
     bars = []
     for i in range(288 * days):
         minute = (i % 288) * 5
@@ -121,22 +133,22 @@ def msg_bars(days=14):
     return bars
 
 
-def test_original_msg_executes_real_limit_trade_and_round_trips():
-    source = MSG.read_text()
-    result = run(source, msg_bars(2))
+def test_session_strategy_executes_limit_trade_and_round_trips():
+    source = SOURCE
+    result = run(source, research_bars(2))
     assert result["trade_count"] == 2
     assert result["trades"][0]["entry_price"] == 100
     assert result["trades"][0]["reason"] == "target"
-    assert result["trades"][0]["net_pnl"] == pytest.approx(200)
+    assert result["trades"][0]["net_pnl"] == pytest.approx(20)
     program = compile_pine(source)
-    changed = export_source(program, {"rr": 2.5, "maxWait": 24})
-    assert "rr = input.float(2.5," in changed
-    assert "maxWait = input.int(24," in changed
+    changed = export_source(program, {"target": 115.0, "length": 24})
+    assert "target = input.float(115.0," in changed
+    assert "length = input.int(24," in changed
     assert changed.count("strategy.entry(") == 1
-    assert "box.new(" in changed
+    assert "strategy.exit(" in changed
     values = {i["name"]: i["default"] for i in compile_pine(changed).inputs}
-    assert values["rr"] == 2.5
-    assert run(changed, msg_bars(2))["trade_count"] == 2
+    assert values["target"] == 115
+    assert run(changed, research_bars(2))["trade_count"] == 2
     assert export_source(program, {}) == source
 
 
@@ -164,7 +176,7 @@ def test_unsupported_broker_mode_fails():
 
 def seed_dataset(db_path):
     migrate(db_path)
-    bars = msg_bars()
+    bars = research_bars()
     with managed_connection(db_path) as conn:
         conn.execute(
             "INSERT INTO datasets(dataset_id,symbol,timeframe,source,canonical_instrument_id,rows) "
@@ -186,11 +198,11 @@ def test_research_persistence_and_training_only_selection(tmp_path):
     db = tmp_path / "pine.db"
     seed_dataset(db)
     body = Research(
-        source=MSG.read_text(),
+        source=SOURCE,
         dataset_id="msg",
         tick_size=0.01,
         point_value=1,
-        search={"rr": [1.5, 2, 2.5]},
+        search={"target": [105, 110, 115]},
         candidates=4,
         minimum_trades=2,
     )
@@ -198,7 +210,7 @@ def test_research_persistence_and_training_only_selection(tmp_path):
     assert result["split"]["training_bars"] == 9 * 288
     assert result["split"]["later_bars"] == 5 * 288
     assert result["status"] == "training_candidate"
-    assert result["selected_overrides"]["rr"] == 2.5
+    assert result["selected_overrides"]["target"] == 115
     assert result["selected_later"]["trade_count"] == 5
     with managed_connection(db) as conn:
         assert conn.execute("SELECT count(*) FROM pine_research").fetchone()[0] == 1
@@ -213,19 +225,15 @@ def test_api_inspect_run_reload_and_header(tmp_path):
     try:
         client = TestClient(app)
         headers = {"X-AMIS-Research": "1"}
-        assert (
-            client.post("/api/v1/pine/inspect", json={"source": MSG.read_text()}).status_code == 403
-        )
-        response = client.post(
-            "/api/v1/pine/inspect", headers=headers, json={"source": MSG.read_text()}
-        )
+        assert client.post("/api/v1/pine/inspect", json={"source": SOURCE}).status_code == 403
+        response = client.post("/api/v1/pine/inspect", headers=headers, json={"source": SOURCE})
         assert response.status_code == 200
-        assert len(response.json()["inputs"]) == 28
+        assert len(response.json()["inputs"]) == 3
         result = client.post(
             "/api/v1/pine/research",
             headers=headers,
             json={
-                "source": MSG.read_text(),
+                "source": SOURCE,
                 "dataset_id": "msg",
                 "tick_size": 0.01,
                 "point_value": 1,
@@ -275,8 +283,8 @@ cross = ta.crossover(close, s)
 
 
 def test_future_bars_do_not_change_prefix_trades():
-    source = MSG.read_text()
-    prefix = msg_bars(2)
+    source = SOURCE
+    prefix = research_bars(2)
     before = run(source, prefix)["trades"]
     suffix = [bar(i, 1000, 1100, 900, 1050) for i in range(len(prefix), len(prefix) + 288)]
     after = run(source, prefix + suffix)["trades"]
@@ -299,11 +307,11 @@ def test_unseen_data_cannot_change_selected_parameters(tmp_path):
     db = tmp_path / "split.db"
     seed_dataset(db)
     body = Research(
-        source=MSG.read_text(),
+        source=SOURCE,
         dataset_id="msg",
         tick_size=0.01,
         point_value=1,
-        search={"rr": [1.5, 2, 2.5]},
+        search={"target": [105, 110, 115]},
         candidates=4,
         minimum_trades=2,
     )
