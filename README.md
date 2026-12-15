@@ -2,7 +2,7 @@
 
 [**Pine Lab**](Documentation/Pine-Lab.md): paste a supported Pine v6 strategy,
 backtest real history, search numeric input defaults and export the full Pine script.
-The MSG session/Fibonacci strategy is included; general Pine compatibility remains limited.
+Paste your own strategy locally; general Pine compatibility remains limited.
 
 A local-first trading research platform with an event-sourced kernel, historical-data import,
 and a hypothesis-first research protocol. The autonomous bot is planned but not implemented yet.
